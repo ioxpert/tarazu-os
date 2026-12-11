@@ -36,3 +36,11 @@ PWA and a Windows PC with no network, restart offline, and keep first-load JS un
   A server-side resume point is needed before device re-registration ships (open question).
 - Only the last receipt is reprintable from the receipt screen; reprint-by-invoice from history is a later slice.
 - The browser perf suite (`npm run e2e`) measures commit and search on real SQLite WASM; unit tests use `node:sqlite`.
+
+## Addendum: `created_at` is the time the document was made
+`invoice`, `credit_note` and `purchase_receipt` store `created_at` from the operation's own clock (the HLC instant), not
+from when the upload reached the server. Reports and history group by it (and by IST day), so a sale made offline on
+Monday and synced on Tuesday stays on Monday on every counter. Before this, the column defaulted to arrival time and
+the server row replaced the device's own row after sync, moving the sale to the day it was uploaded. A device with a
+wrong clock still dates its own documents wrongly, as it already did for `invoice_date`; the HLC is the one clock we
+have for ordering.

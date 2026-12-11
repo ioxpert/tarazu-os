@@ -377,6 +377,26 @@ class EntityPoliciesIT extends ApiIT {
 	}
 
 	@Test
+	void documentsAreStampedWithTheTimeTheyWereMadeNotTheTimeTheyArrived() throws Exception {
+		Seed seed = seedTenant();
+		var d = new Ops(seed);
+		UUID product = UUID.randomUUID();
+		UUID invoice = UUID.randomUUID();
+		UUID note = UUID.randomUUID();
+		UUID receipt = UUID.randomUUID();
+		// The op clock says 17 Oct 2026 10:00 UTC; it reaches the server much later (an offline day synced afterwards).
+		upload(seed, d.product(product, "Rice"),
+				d.create("invoice", invoice, invoicePayload(product, "C1-2026-27", 1, Map.of())),
+				d.create("credit_note", note, m("series", "C1-CN", "number", 1, "invoiceId", invoice, "reason", "damaged", "totalPaise", 5_000)),
+				d.create("purchase_receipt", receipt, m("series", "C1-PR", "number", 1, "receiptDate", "2026-10-17", "totalPaise", 100)));
+		for (String table : new String[] { "invoice", "credit_note", "purchase_receipt" }) {
+			java.sql.Timestamp at = inTenant(seed.tenant(), () -> jdbc.queryForObject("SELECT created_at FROM " + table, java.sql.Timestamp.class));
+			assertThat(at.toInstant()).as(table + ".created_at is the operation's own time, so reports key on the day of the sale")
+					.isBetween(Ops.BASE, Ops.BASE.plusSeconds(60));
+		}
+	}
+
+	@Test
 	void purchaseLinesMustPointAtKnownProductsAndATotalThatDoesNotAddUpIsFlaggedNotRefused() throws Exception {
 		Seed seed = seedTenant();
 		var d = new Ops(seed);

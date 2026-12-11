@@ -91,7 +91,8 @@ jobs:
           git diff --exit-code -- src/api/schema.d.ts
 
   web-e2e:
-    runs-on: ubuntu-latest
+    # Playwright 1.56 has no Chromium build for ubuntu 26.04 (what ubuntu-latest now is): pin until Playwright is upgraded.
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: apps/web

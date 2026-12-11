@@ -84,13 +84,13 @@ class CreditNoteHandler implements EntityOperationHandler {
 		String lines = p.has("lines") ? json.writeValueAsString(p.array("lines")) : "[]";
 		jdbc.sql("""
 				INSERT INTO credit_note (id, tenant_id, store_id, device_id, series, number, invoice_id, party_id, reason,
-				                         total_paise, lines, approval, hlc, operation_id)
+				                         total_paise, lines, approval, hlc, operation_id, created_at)
 				VALUES (:id, :tenant, :store, :device, :series, :number, :invoice, :party, :reason, :total,
-				        CAST(:lines AS jsonb), CAST(:approval AS jsonb), :hlc, :op)
+				        CAST(:lines AS jsonb), CAST(:approval AS jsonb), :hlc, :op, :at)
 				""").param("id", op.entityId()).param("tenant", op.tenantId()).param("store", op.storeId())
 				.param("device", op.deviceId()).param("series", series).param("number", number).param("invoice", invoice)
 				.param("party", party).param("reason", reason).param("total", total).param("lines", lines)
-				.param("approval", Approvals.json(p, json)).param("hlc", op.hlc().raw()).param("op", op.operationId())
+				.param("approval", Approvals.json(p, json)).param("hlc", op.hlc().raw()).param("op", op.operationId()).param("at", java.sql.Timestamp.from(op.hlc().instant()))
 				.update();
 
 		ctx.audit("credit_note.issued", "invoice", invoice, reason, Map.of("creditNoteId", op.entityId().toString(),

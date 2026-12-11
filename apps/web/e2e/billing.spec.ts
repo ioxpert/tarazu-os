@@ -170,6 +170,14 @@ test.describe('compensation cess', () => {
     expect(inv.lines[0]).toMatchObject({ taxRateBp: 1800, taxPaise: 230, cessRateBp: 1200, cessPaise: 92, lineTotalPaise: 1000 })
     expect((await sql<{ cess_paise: number }>(page, 'SELECT cess_paise FROM invoice_line'))[0].cess_paise).toBe(92)
 
+    // the GST summary for this month shows the sale: B2C at 18% + 12% cess, HSN 1905, totals that add up
+    await page.goto('/#/reports/gst')
+    await expect(page.getByTestId('gst-net')).toHaveText(/10(\.00)?/)
+    await expect(page.getByTestId('gst-cess')).toContainText('0.92')
+    await expect(page.getByTestId('gst-taxable')).toContainText('7.70')
+    await expect(page.getByTestId('gst-b2c')).toContainText('18%')
+    await expect(page.getByTestId('gst-hsn')).toContainText('1905')
+
     await cacheOwnerPin(page)
     await page.goto('/#/returns')
     await page.getByTestId('invoice-row').first().click()
@@ -181,6 +189,9 @@ test.describe('compensation cess', () => {
     await expect(page.getByTestId('sale-saved')).toBeVisible()
     const note = (await queuedOps(page)).find((o) => o.entity_type === 'credit_note')!.payload
     expect(note.lines[0]).toMatchObject({ taxPaise: 230, cessPaise: 92, lineTotalPaise: 1000 })
+    await page.goto('/#/reports/gst')
+    await expect(page.getByTestId('gst-notes')).toBeVisible()
+    await expect(page.getByTestId('gst-net')).toHaveText(/0(\.00)?$/)
   })
 })
 

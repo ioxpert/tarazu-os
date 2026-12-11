@@ -3,8 +3,9 @@ import { useTranslation } from 'react-i18next'
 import { dailySales, dayBook, itemSales, presetRange, profitReport, stockReport, stockValue, summary, type DailySales, type DateRange, type DayBook, type ItemSales, type ProfitReport, type RangePreset, type StockReport, type StockValue, type Summary } from '../billing/reports'
 import { formatQtyNumber, formatRupees } from '../lib/numfmt'
 import { useApp } from './app'
-import { Banner, Header, Screen } from './components'
+import { Banner, Button, Header, Screen } from './components'
 import { ApprovalModal } from './common'
+import { navigate } from './router'
 
 type Range = RangePreset | 'custom'
 type Tab = 'daily' | 'items' | 'daybook' | 'stock' | 'profit'
@@ -85,6 +86,7 @@ export default function ReportsScreen() {
             <input className="input" type="date" aria-label={t('history.to')} value={to} onChange={(e) => setTo(e.target.value)} />
           </div>
         )}
+        <Button onClick={() => navigate('/reports/gst')} data-testid="rep-gst-link">{t('reports.gstLink')}</Button>
         {range === 'custom' && !dates && <p className="muted">{t('reports.pickDates')}</p>}
         {dates && sum && (
           <>

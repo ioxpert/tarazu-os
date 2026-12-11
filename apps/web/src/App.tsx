@@ -22,6 +22,7 @@ const ItemDetailScreen = lazy(() => import('./ui/Stock').then((m) => ({ default:
 const KhataScreen = lazy(() => import('./ui/Khata'))
 const HistoryScreen = lazy(() => import('./ui/History'))
 const ReportsScreen = lazy(() => import('./ui/Reports'))
+const GstSummaryScreen = lazy(() => import('./ui/GstSummary'))
 const ShiftScreen = lazy(() => import('./ui/Shift'))
 const SettingsScreen = lazy(() => import('./ui/Settings'))
 const SetupScreen = lazy(() => import('./ui/Setup'))
@@ -67,7 +68,7 @@ function Routes() {
       return <StockScreen />
     case 'khata': return <KhataScreen />
     case 'history': return <HistoryScreen />
-    case 'reports': return <ReportsScreen />
+    case 'reports': return route.segments[1] === 'gst' ? <GstSummaryScreen /> : <ReportsScreen />
     case 'shift': return <ShiftScreen />
     case 'settings': return <SettingsScreen />
     default: return <HomeScreen />

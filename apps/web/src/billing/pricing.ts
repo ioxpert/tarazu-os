@@ -73,7 +73,7 @@ export function cartLineFromItem(item: CatalogueItem, o: NewLineOptions): CartLi
   const price =
     o.manualUnitPricePaise != null ? manualPrice(o.manualUnitPricePaise) : pickUnitPrice(item, o.customerRatePaise ?? null)
   if (price === null) return null
-  const tax = o.gstMode === 'regular' ? resolveLineTax(item, o.rules, o.onDate) : { rateBp: 0, source: 'none' as const }
+  const tax = o.gstMode === 'regular' ? resolveLineTax(item, o.rules, o.onDate) : { rateBp: 0, cessRateBp: 0, source: 'none' as const }
   return {
     lineId: o.lineId ?? crypto.randomUUID(),
     productId: item.id,
@@ -86,6 +86,7 @@ export function cartLineFromItem(item: CatalogueItem, o: NewLineOptions): CartLi
     priceSource: price.priceSource,
     taxInclusive: item.taxInclusive,
     taxRateBp: tax.rateBp,
+    cessRateBp: tax.cessRateBp,
     taxRateSource: tax.source,
     discount: null,
   }

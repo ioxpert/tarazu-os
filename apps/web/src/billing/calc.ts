@@ -65,8 +65,9 @@ function checkLine(l: CartLine): void {
  * Price a cart. Pure and integer-only. Order of operations per line:
  *   gross = round(qty * price / 1000); lineDisc = line discount (<= gross); bill discount prorated over the line nets
  *   (largest remainder, sums exactly); net = gross - lineDisc - share;
- *   inclusive: tax = round(net * r / (10000 + r)), taxable = net - tax, lineTotal = net
- *   exclusive: tax = round(net * r / 10000), taxable = net, lineTotal = net + tax.
+ *   inclusive: gst = round(net * r / (10000 + r + c)), cess = round(net * c / (10000 + r + c)), taxable = net - gst - cess
+ *   exclusive: gst = round(net * r / 10000), cess = round(net * c / 10000), taxable = net, lineTotal = net + gst + cess
+ *   (c = compensation cess from the tax rule, 0 when none; tax = gst + cess is what the document equations use, ADR 0016).
  * composition / non_gst merchants charge 0 tax. Header: subtotal = sum(taxable), tax = sum(tax),
  * roundOff to the nearest rupee (-50..+50), total = subtotal + tax + roundOff. Invariants (property-tested):
  * sum(lineTotal) = subtotal + tax and subtotal + tax + roundOff = total (ADR 0009: header discount is 0).
@@ -93,26 +94,31 @@ export function priceCart(cart: Pick<Cart, 'lines' | 'billDiscount'>, ctx: Prici
     const discountPaise = lineDiscs[i] + shares[i]
     const net = grosses[i] - discountPaise
     let rateBp = 0
+    let cessRateBp = 0
     if (taxed) {
       const rule = ctx.rules ? resolveTaxRule(ctx.rules, l.hsn, ctx.onDate) : null
       rateBp = rule ? rule.rateBp : l.taxRateBp
+      cessRateBp = rule ? rule.cessBp : (l.cessRateBp ?? 0)
     }
-    let taxPaise: number
+    // GST and cess are both ad valorem on the TAXABLE value. An inclusive price contains both, so the taxable value is
+    // net / (1 + (gst + cess)); an exclusive price adds both on top. Each part is rounded on its own.
+    let gstPaise: number
+    let cessPaise: number
     let taxablePaise: number
     let lineTotalPaise: number
-    if (rateBp === 0) {
-      taxPaise = 0
-      taxablePaise = net
-      lineTotalPaise = net
-    } else if (l.taxInclusive) {
-      taxPaise = mulDiv(net, rateBp, 10000 + rateBp)
-      taxablePaise = net - taxPaise
+    if (l.taxInclusive) {
+      const denom = 10000 + rateBp + cessRateBp
+      gstPaise = rateBp === 0 ? 0 : mulDiv(net, rateBp, denom)
+      cessPaise = cessRateBp === 0 ? 0 : mulDiv(net, cessRateBp, denom)
+      taxablePaise = net - gstPaise - cessPaise
       lineTotalPaise = net
     } else {
-      taxPaise = mulDiv(net, rateBp, 10000)
+      gstPaise = mulDiv(net, rateBp, 10000)
+      cessPaise = mulDiv(net, cessRateBp, 10000)
       taxablePaise = net
-      lineTotalPaise = net + taxPaise
+      lineTotalPaise = net + gstPaise + cessPaise
     }
+    const taxPaise = gstPaise + cessPaise
     return {
       lineNo: i + 1,
       productId: l.productId,
@@ -123,6 +129,8 @@ export function priceCart(cart: Pick<Cart, 'lines' | 'billDiscount'>, ctx: Prici
       discountPaise,
       taxRateBp: rateBp,
       taxPaise,
+      cessRateBp,
+      cessPaise,
       taxablePaise,
       lineTotalPaise,
     }
@@ -130,6 +138,7 @@ export function priceCart(cart: Pick<Cart, 'lines' | 'billDiscount'>, ctx: Prici
 
   const subtotalPaise = assertSafe(lines.reduce((a, l) => a + l.taxablePaise, 0), 'subtotal')
   const taxPaise = assertSafe(lines.reduce((a, l) => a + l.taxPaise, 0), 'tax')
+  const cessPaise = lines.reduce((a, l) => a + l.cessPaise, 0)
   const exact = subtotalPaise + taxPaise
   const roundOffPaise = ctx.rounding === 'nearest_rupee' ? divRoundHalfUp(exact, 100) * 100 - exact : 0
 
@@ -138,6 +147,7 @@ export function priceCart(cart: Pick<Cart, 'lines' | 'billDiscount'>, ctx: Prici
     lines,
     subtotalPaise,
     taxPaise,
+    cessPaise,
     discountPaise: lines.reduce((a, l) => a + l.discountPaise, 0),
     roundOffPaise,
     totalPaise: exact + roundOffPaise,
@@ -146,14 +156,16 @@ export function priceCart(cart: Pick<Cart, 'lines' | 'billDiscount'>, ctx: Prici
 }
 
 export function taxBreakup(lines: readonly PricedLine[]): TaxBreakupRow[] {
-  const byRate = new Map<number, TaxBreakupRow>()
+  const byRate = new Map<string, TaxBreakupRow>()
   for (const l of lines) {
-    const row = byRate.get(l.taxRateBp) ?? { rateBp: l.taxRateBp, taxablePaise: 0, taxPaise: 0, cgstPaise: 0, sgstPaise: 0 }
+    const key = `${l.taxRateBp}/${l.cessRateBp}`
+    const row = byRate.get(key) ?? { rateBp: l.taxRateBp, cessRateBp: l.cessRateBp, taxablePaise: 0, taxPaise: 0, cessPaise: 0, cgstPaise: 0, sgstPaise: 0 }
     row.taxablePaise += l.taxablePaise
-    row.taxPaise += l.taxPaise
-    byRate.set(l.taxRateBp, row)
+    row.taxPaise += l.taxPaise - l.cessPaise
+    row.cessPaise += l.cessPaise
+    byRate.set(key, row)
   }
   return [...byRate.values()]
-    .sort((a, b) => a.rateBp - b.rateBp)
+    .sort((a, b) => a.rateBp - b.rateBp || a.cessRateBp - b.cessRateBp)
     .map((r) => ({ ...r, cgstPaise: Math.floor(r.taxPaise / 2), sgstPaise: r.taxPaise - Math.floor(r.taxPaise / 2) }))
 }

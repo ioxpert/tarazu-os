@@ -32,8 +32,8 @@ export const plainSale: ReceiptData = {
   roundOffPaise: 50,
   totalPaise: 30500,
   taxBreakup: [
-    { rateBp: 500, taxablePaise: 21429, taxPaise: 1071, cgstPaise: 535, sgstPaise: 536 },
-    { rateBp: 1800, taxablePaise: 6737, taxPaise: 1213, cgstPaise: 606, sgstPaise: 607 },
+    { rateBp: 500, cessRateBp: 0, cessPaise: 0, taxablePaise: 21429, taxPaise: 1071, cgstPaise: 535, sgstPaise: 536 },
+    { rateBp: 1800, cessRateBp: 0, cessPaise: 0, taxablePaise: 6737, taxPaise: 1213, cgstPaise: 606, sgstPaise: 607 },
   ],
   tenders: [{ mode: 'cash', amountPaise: 50000 }],
   changeDuePaise: 19500,
@@ -53,7 +53,7 @@ export const splitCreditSale: ReceiptData = {
   discountPaise: 1000,
   roundOffPaise: 0,
   totalPaise: 22800,
-  taxBreakup: [{ rateBp: 500, taxablePaise: 21714, taxPaise: 1086, cgstPaise: 543, sgstPaise: 543 }],
+  taxBreakup: [{ rateBp: 500, cessRateBp: 0, cessPaise: 0, taxablePaise: 21714, taxPaise: 1086, cgstPaise: 543, sgstPaise: 543 }],
   tenders: [
     { mode: 'upi', amountPaise: 10000, reference: 'UTR123' },
     { mode: 'cash', amountPaise: 5000 },
@@ -101,7 +101,7 @@ export const creditNote: ReceiptData = {
   discountPaise: 0,
   roundOffPaise: 0,
   totalPaise: 1000,
-  taxBreakup: [{ rateBp: 1800, taxablePaise: 847, taxPaise: 153, cgstPaise: 76, sgstPaise: 77 }],
+  taxBreakup: [{ rateBp: 1800, cessRateBp: 0, cessPaise: 0, taxablePaise: 847, taxPaise: 153, cgstPaise: 76, sgstPaise: 77 }],
   tenders: [{ mode: 'cash', amountPaise: 1000 }],
   changeDuePaise: 0,
   creditPaise: 0,
@@ -142,3 +142,25 @@ export const bigSale: ReceiptData = {
 
 /** 25x25 dummy QR matrix (checkerboard-ish; only geometry matters here). */
 export const dummyQr: boolean[][] = Array.from({ length: 25 }, (_, y) => Array.from({ length: 25 }, (_, x) => (x * 7 + y * 3 + x * y) % 3 === 0))
+
+/** One cess-bearing line (Rs 100 inclusive of 18% GST and 12% cess) beside a plain 18% line. */
+export const cessSale: ReceiptData = {
+  ...plainSale,
+  label: 'A1B2C3D4/2026-27/19',
+  lines: [
+    line({ name: 'Cola 600ml', qtyMilli: 1000, unitPricePaise: 10000, taxRateBp: 1800, lineTotalPaise: 10000 }),
+    line({ name: 'Parle-G', qtyMilli: 1000, unitPricePaise: 1000, taxRateBp: 1800, lineTotalPaise: 1000 }),
+  ],
+  subtotalPaise: 8644,
+  taxPaise: 2356,
+  discountPaise: 0,
+  roundOffPaise: 0,
+  totalPaise: 11000,
+  taxBreakup: [
+    { rateBp: 1800, cessRateBp: 0, cessPaise: 0, taxablePaise: 847, taxPaise: 153, cgstPaise: 76, sgstPaise: 77 },
+    { rateBp: 1800, cessRateBp: 1200, cessPaise: 923, taxablePaise: 7692, taxPaise: 1385, cgstPaise: 692, sgstPaise: 693 },
+  ],
+  tenders: [{ mode: 'cash', amountPaise: 11000 }],
+  changeDuePaise: 0,
+  creditPaise: 0,
+}

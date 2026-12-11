@@ -155,6 +155,35 @@ test.describe('offline billing', () => {
   })
 })
 
+test.describe('compensation cess', () => {
+  test('a rule with cess: the bill splits GST and cess, the receipt shows Cess, a return reverses it', async ({ page }) => {
+    await readyHome(page)
+    await setProfile(page, { gstMode: 'regular', gstin: '27ABCDE1234F1Z5' })
+    // the synced tax_rule table: 18% GST + 12% cess for HSN 1905 (biscuits) from the start of the year
+    await exec(page, `INSERT OR REPLACE INTO tax_rule (id, hsn_prefix, description, rate_bp, cess_bp, effective_from) VALUES ('t1', '1905', 'test', 1800, 1200, '2026-01-01')`)
+    await page.reload()
+    await expect(page.getByTestId('home-screen')).toBeVisible()
+    await sellFirstResult(page, 'parle g') // MRP Rs 10.00 inclusive: GST 1.38, cess 0.92, taxable 7.70
+    await expect(page.getByLabel('Receipt preview')).toContainText(/Cess\s+0\.92/)
+    const inv = (await queuedOps(page)).find((o) => o.entity_type === 'invoice')!.payload
+    expect(inv).toMatchObject({ taxPaise: 230, subtotalPaise: 770, totalPaise: 1000 })
+    expect(inv.lines[0]).toMatchObject({ taxRateBp: 1800, taxPaise: 230, cessRateBp: 1200, cessPaise: 92, lineTotalPaise: 1000 })
+    expect((await sql<{ cess_paise: number }>(page, 'SELECT cess_paise FROM invoice_line'))[0].cess_paise).toBe(92)
+
+    await cacheOwnerPin(page)
+    await page.goto('/#/returns')
+    await page.getByTestId('invoice-row').first().click()
+    await page.getByTestId('return-all').first().click()
+    await page.getByTestId('return-reason').fill('Damaged')
+    await page.getByTestId('return-confirm').click()
+    await typeKeypad(page, '1234')
+    await page.getByTestId('approval-confirm').click()
+    await expect(page.getByTestId('sale-saved')).toBeVisible()
+    const note = (await queuedOps(page)).find((o) => o.entity_type === 'credit_note')!.payload
+    expect(note.lines[0]).toMatchObject({ taxPaise: 230, cessPaise: 92, lineTotalPaise: 1000 })
+  })
+})
+
 test.describe('returns, stock and shifts', () => {
   test('return reverses stock, payment and is a credit note against the invoice', async ({ page }) => {
     await readyHome(page)

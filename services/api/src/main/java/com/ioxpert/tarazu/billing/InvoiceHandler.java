@@ -65,7 +65,7 @@ class InvoiceHandler implements EntityOperationHandler {
 	}
 
 	record Line(int lineNo, UUID productId, long qtyMilli, long unitPricePaise, long discountPaise, String hsn,
-			int taxRateBp, long taxPaise, long lineTotalPaise) {
+			int taxRateBp, long taxPaise, int cessRateBp, long cessPaise, long lineTotalPaise) {
 	}
 
 	@Override
@@ -122,12 +122,13 @@ class InvoiceHandler implements EntityOperationHandler {
 		for (Line l : lines) {
 			jdbc.sql("""
 					INSERT INTO invoice_line (tenant_id, invoice_id, line_no, product_id, qty_milli, unit_price_paise,
-					                          discount_paise, hsn, tax_rate_bp, tax_paise, line_total_paise)
-					VALUES (:tenant, :invoice, :no, :product, :qty, :unit, :discount, :hsn, :rate, :tax, :total)
+					                          discount_paise, hsn, tax_rate_bp, tax_paise, cess_rate_bp, cess_paise, line_total_paise)
+					VALUES (:tenant, :invoice, :no, :product, :qty, :unit, :discount, :hsn, :rate, :tax, :cessRate, :cess, :total)
 					""").param("tenant", op.tenantId()).param("invoice", op.entityId()).param("no", l.lineNo())
 					.param("product", l.productId()).param("qty", l.qtyMilli()).param("unit", l.unitPricePaise())
 					.param("discount", l.discountPaise()).param("hsn", l.hsn()).param("rate", l.taxRateBp())
-					.param("tax", l.taxPaise()).param("total", l.lineTotalPaise()).update();
+					.param("tax", l.taxPaise()).param("cessRate", l.cessRateBp()).param("cess", l.cessPaise())
+					.param("total", l.lineTotalPaise()).update();
 		}
 
 		review(op, ctx, docType, invoiceDate, subtotal, discount, tax, roundOff, total, lines);
@@ -193,6 +194,25 @@ class InvoiceHandler implements EntityOperationHandler {
 			if (!wrong.isEmpty()) {
 				ctx.flag("tax_rate_mismatch", id, "invoice", op.entityId(), Map.of("lines", wrong));
 			}
+			// Cess is charged at the rule's rate on a tax invoice, like GST (ADR 0016). A rule with no cess means none.
+			List<Map<String, Object>> wrongCess = new ArrayList<>();
+			for (Line l : lines) {
+				int ruleCess = taxRules.resolve(l.hsn(), invoiceDate).map(r -> r.cessBp()).orElse(l.cessRateBp());
+				if (ruleCess != l.cessRateBp() && wrongCess.size() < 20) {
+					Map<String, Object> m = new LinkedHashMap<>();
+					m.put("lineNo", l.lineNo());
+					m.put("hsn", l.hsn());
+					m.put("chargedCessBp", l.cessRateBp());
+					m.put("ruleCessBp", ruleCess);
+					wrongCess.add(m);
+				}
+			}
+			if (!wrongCess.isEmpty()) {
+				ctx.flag("cess_rate_mismatch", id, "invoice", op.entityId(), Map.of("lines", wrongCess));
+			}
+		}
+		if (lines.stream().anyMatch(l -> l.cessPaise() > l.taxPaise() || (l.cessRateBp() == 0 && l.cessPaise() > 0))) {
+			ctx.flag("cess_inconsistent", id, "invoice", op.entityId(), Map.of());
 		}
 	}
 
@@ -210,10 +230,12 @@ class InvoiceHandler implements EntityOperationHandler {
 			long disc = l.integer("discountPaise", 0);
 			long tax = l.integer("taxPaise", 0);
 			long rate = l.integer("taxRateBp", 0);
-			if (qty <= 0 || unit < 0 || disc < 0 || tax < 0 || rate < 0 || rate > 10000) {
+			long cessRate = l.integer("cessRateBp", 0);
+			long cess = l.integer("cessPaise", 0);
+			if (qty <= 0 || unit < 0 || disc < 0 || tax < 0 || rate < 0 || rate > 10000 || cessRate < 0 || cessRate > 10000 || cess < 0) {
 				throw new InvalidPayloadException("Line " + no + " has an invalid quantity, price, discount or tax");
 			}
-			lines.add(new Line(no++, l.uuid("productId"), qty, unit, disc, l.optText("hsn").orElse(null), (int) rate, tax,
+			lines.add(new Line(no++, l.uuid("productId"), qty, unit, disc, l.optText("hsn").orElse(null), (int) rate, tax, (int) cessRate, cess,
 					l.integer("lineTotalPaise")));
 		}
 		return lines;

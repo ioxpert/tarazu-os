@@ -225,7 +225,7 @@ describe('priceCart examples', () => {
     const b = priceCart({ lines: [line({ qtyMilli: 2000, unitPricePaise: 11800, taxRateBp: 1800 })], billDiscount: null }, CTX)
     expect(b.lines[0]).toMatchObject({ grossPaise: 23600, taxPaise: 3600, taxablePaise: 20000, lineTotalPaise: 23600 })
     expect(b).toMatchObject({ subtotalPaise: 20000, taxPaise: 3600, roundOffPaise: 0, totalPaise: 23600, docType: 'tax_invoice' })
-    expect(b.taxBreakup).toEqual([{ rateBp: 1800, taxablePaise: 20000, taxPaise: 3600, cgstPaise: 1800, sgstPaise: 1800 }])
+    expect(b.taxBreakup).toEqual([{ rateBp: 1800, cessRateBp: 0, taxablePaise: 20000, taxPaise: 3600, cessPaise: 0, cgstPaise: 1800, sgstPaise: 1800 }])
   })
 
   it('exclusive price adds tax on top and rounds to the rupee', () => {
@@ -259,5 +259,62 @@ describe('priceCart examples', () => {
 
   it('empty cart prices to zero', () => {
     expect(priceCart({ lines: [], billDiscount: null }, CTX)).toMatchObject({ totalPaise: 0, subtotalPaise: 0, lines: [] })
+  })
+})
+
+describe('compensation cess (ADR 0016)', () => {
+  const rules = [{ hsnPrefix: '2202', rateBp: 1800, cessBp: 1200, effectiveFrom: '2026-01-01' }]
+  const cola = (over: Partial<CartLine> = {}) => line({ hsn: '22021010', qtyMilli: 1000, unitPricePaise: 10_000, taxRateBp: 1800, ...over })
+
+  it('an inclusive price contains GST and cess on the taxable value', () => {
+    // Rs 100 MRP = taxable x (1 + 18% + 12%): taxable 76.92, GST 13.85, cess 9.23
+    const b = priceCart({ lines: [cola()], billDiscount: null }, { ...CTX, rules })
+    expect(b.lines[0]).toMatchObject({ taxRateBp: 1800, cessRateBp: 1200, taxPaise: 2308, cessPaise: 923, taxablePaise: 7692, lineTotalPaise: 10_000 })
+    expect(b).toMatchObject({ subtotalPaise: 7692, taxPaise: 2308, cessPaise: 923, totalPaise: 10_000 })
+    expect(b.taxBreakup).toEqual([{ rateBp: 1800, cessRateBp: 1200, taxablePaise: 7692, taxPaise: 1385, cessPaise: 923, cgstPaise: 692, sgstPaise: 693 }])
+  })
+
+  it('an exclusive price adds GST and cess on top', () => {
+    const b = priceCart({ lines: [cola({ taxInclusive: false })], billDiscount: null }, { ...CTX, rules })
+    expect(b.lines[0]).toMatchObject({ taxablePaise: 10_000, taxPaise: 3000, cessPaise: 1200, lineTotalPaise: 13_000 })
+    expect(b.totalPaise).toBe(13_000)
+  })
+
+  it('the rule decides: no rule on the date, no cess; a cess-free rule means none; composition and non-GST never charge it', () => {
+    expect(priceCart({ lines: [cola()], billDiscount: null }, { ...CTX, rules: [{ ...rules[0], effectiveFrom: '2027-01-01' }] }).cessPaise).toBe(0)
+    expect(priceCart({ lines: [cola()], billDiscount: null }, { ...CTX, rules: [{ ...rules[0], cessBp: 0 }] }).cessPaise).toBe(0)
+    for (const gstMode of ['composition', 'non_gst'] as const) {
+      const b = priceCart({ lines: [cola()], billDiscount: null }, { ...CTX, gstMode, rules })
+      expect(b).toMatchObject({ taxPaise: 0, cessPaise: 0, totalPaise: 10_000 })
+    }
+  })
+
+  it('without rules the line carries its own cess rate; a line with none has none', () => {
+    expect(priceCart({ lines: [cola({ cessRateBp: 1200 })], billDiscount: null }, CTX).cessPaise).toBe(923)
+    expect(priceCart({ lines: [cola()], billDiscount: null }, CTX).cessPaise).toBe(0)
+  })
+
+  it('splits CGST/SGST on the GST only, and groups by GST + cess rate', () => {
+    const b = priceCart({ lines: [cola(), cola({ hsn: '19053100' })], billDiscount: null }, { ...CTX, rules: [...rules, { hsnPrefix: '1905', rateBp: 1800, cessBp: 0, effectiveFrom: '2026-01-01' }] })
+    expect(b.taxBreakup.map((r) => [r.rateBp, r.cessRateBp])).toEqual([[1800, 0], [1800, 1200]])
+    for (const r of b.taxBreakup) expect(r.cgstPaise + r.sgstPaise).toBe(r.taxPaise)
+  })
+
+  it('for any cart and any cess rate the server equations hold and cess never exceeds the tax (property)', () => {
+    fc.assert(
+      fc.property(cartArb, fc.integer({ min: 0, max: 5000 }), fc.boolean(), (cart, cessBp, inclusive) => {
+        const lines = cart.lines.map((l) => ({ ...l, taxInclusive: inclusive, cessRateBp: cessBp }))
+        const b = priceCart({ lines, billDiscount: cart.billDiscount }, CTX)
+        expect(serverEquations(b)).toEqual({ lineSumOk: true, lineTaxOk: true, headerOk: true })
+        expect(b.cessPaise).toBe(b.lines.reduce((a, l) => a + l.cessPaise, 0))
+        expect(b.taxBreakup.reduce((a, r) => a + r.taxPaise + r.cessPaise, 0)).toBe(b.taxPaise)
+        for (const l of b.lines) {
+          expect(l.cessPaise).toBeLessThanOrEqual(l.taxPaise)
+          expect(l.taxablePaise).toBeGreaterThanOrEqual(0)
+          if (cessBp === 0) expect(l.cessPaise).toBe(0)
+        }
+      }),
+      RUNS,
+    )
   })
 })

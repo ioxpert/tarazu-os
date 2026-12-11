@@ -110,14 +110,14 @@ class InvoiceHandler implements EntityOperationHandler {
 
 		jdbc.sql("""
 				INSERT INTO invoice (id, tenant_id, store_id, device_id, series, number, doc_type, invoice_date, party_id,
-				                     subtotal_paise, discount_paise, tax_paise, round_off_paise, total_paise, approval, hlc, operation_id)
+				                     subtotal_paise, discount_paise, tax_paise, round_off_paise, total_paise, approval, hlc, operation_id, created_at)
 				VALUES (:id, :tenant, :store, :device, :series, :number, :docType, :date, :party, :subtotal, :discount, :tax,
-				        :roundOff, :total, CAST(:approval AS jsonb), :hlc, :op)
+				        :roundOff, :total, CAST(:approval AS jsonb), :hlc, :op, :at)
 				""").param("id", op.entityId()).param("tenant", op.tenantId()).param("store", op.storeId())
 				.param("device", op.deviceId()).param("series", series).param("number", number).param("docType", docType)
 				.param("date", invoiceDate).param("party", party).param("subtotal", subtotal).param("discount", discount)
 				.param("tax", tax).param("roundOff", roundOff).param("total", total)
-				.param("approval", Approvals.json(p, json)).param("hlc", op.hlc().raw()).param("op", op.operationId())
+				.param("approval", Approvals.json(p, json)).param("hlc", op.hlc().raw()).param("op", op.operationId()).param("at", java.sql.Timestamp.from(op.hlc().instant()))
 				.update();
 		for (Line l : lines) {
 			jdbc.sql("""

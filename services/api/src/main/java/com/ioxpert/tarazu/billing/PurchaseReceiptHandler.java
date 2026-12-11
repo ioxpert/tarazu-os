@@ -83,15 +83,15 @@ class PurchaseReceiptHandler implements EntityOperationHandler {
 		}
 		jdbc.sql("""
 				INSERT INTO purchase_receipt (id, tenant_id, store_id, device_id, series, number, supplier_id, supplier_ref,
-				                              receipt_date, total_paise, lines, hlc, operation_id)
+				                              receipt_date, total_paise, lines, hlc, operation_id, created_at)
 				VALUES (:id, :tenant, :store, :device, :series, :number, :supplier, :ref, :date, :total, CAST(:lines AS jsonb),
-				        :hlc, :op)
+				        :hlc, :op, :at)
 				""").param("id", op.entityId()).param("tenant", op.tenantId()).param("store", op.storeId())
 				.param("device", op.deviceId()).param("series", series).param("number", number)
 				.param("supplier", supplier).param("ref", p.optText("supplierRef").orElse(null))
 				.param("date", p.date("receiptDate")).param("total", total)
 				.param("lines", p.has("lines") ? json.writeValueAsString(p.array("lines")) : "[]")
-				.param("hlc", op.hlc().raw()).param("op", op.operationId()).update();
+				.param("hlc", op.hlc().raw()).param("op", op.operationId()).param("at", java.sql.Timestamp.from(op.hlc().instant())).update();
 		// The goods are already on the shelf: a bill that does not add up is flagged for the owner, never refused.
 		if (lines != null && lineSum != total) {
 			ctx.flag("purchase_total_mismatch", op.entityId().toString(), "purchase_receipt", op.entityId(),

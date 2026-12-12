@@ -35,7 +35,7 @@ bucket_definitions:
         FROM invoice WHERE tenant_id = bucket.merchant_id
       # id = invoice_id:line_no
       - SELECT invoice_id || ':' || line_no AS id, tenant_id, invoice_id, line_no, product_id, qty_milli,
-               unit_price_paise, discount_paise, hsn, tax_rate_bp, tax_paise, line_total_paise
+               unit_price_paise, discount_paise, hsn, tax_rate_bp, tax_paise, cess_rate_bp, cess_paise, line_total_paise
         FROM invoice_line WHERE tenant_id = bucket.merchant_id
       # lines is jsonb on the server (typed credit-note lines), text on the client
       - SELECT id, tenant_id, store_id, device_id, series, number, invoice_id, party_id, reason, total_paise,

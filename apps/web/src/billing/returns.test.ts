@@ -7,6 +7,7 @@ import { commitSale, type CommitSaleInput } from './commit'
 import { commitReturn, computeReturn, loadInvoiceForReturn, suggestRefund, type CommitReturnInput, type ReturnInvoice, type ReturnInvoiceLine } from './returns'
 import { cashLedger, openShift } from './shift'
 import { defaultProfile } from './settings'
+import { loadInvoiceDetail, receiptFromInvoice } from './history'
 import { first, line } from './testKit'
 import type { CartLine, MerchantProfile, Tender } from './types'
 
@@ -50,12 +51,14 @@ describe('computeReturn properties', () => {
       qty: fc.integer({ min: 1, max: 50_000 }),
       total: fc.integer({ min: 0, max: 2_000_000 }),
       taxRatio: fc.double({ min: 0, max: 1, noNaN: true }),
+      cessShare: fc.double({ min: 0, max: 1, noNaN: true }),
     })
-    .map(({ qty, total, taxRatio }): ReturnInvoiceLine => {
+    .map(({ qty, total, taxRatio, cessShare }): ReturnInvoiceLine => {
       const tax = Math.floor(total * taxRatio)
+      const cess = Math.floor(tax * cessShare) // the cess part of the tax
       return {
         lineNo: 1, productId: P1, name: 'x', unit: 'piece', qtyMilli: qty, unitPricePaise: 1, discountPaise: 0, hsn: null, taxRateBp: 1800,
-        taxPaise: tax, lineTotalPaise: total, returnedQtyMilli: 0, returnedTaxPaise: 0, returnedTotalPaise: 0,
+        taxPaise: tax, cessRateBp: cess > 0 ? 1200 : 0, cessPaise: cess, lineTotalPaise: total, returnedQtyMilli: 0, returnedTaxPaise: 0, returnedCessPaise: 0, returnedTotalPaise: 0,
       }
     })
   const asInvoice = (lines: ReturnInvoiceLine[]): ReturnInvoice => ({
@@ -78,6 +81,7 @@ describe('computeReturn properties', () => {
         let inv = asInvoice([base])
         let sumTotal = 0
         let sumTax = 0
+        let sumCess = 0
         for (const q of parts) {
           const r = computeReturn(inv, [{ lineNo: 1, qtyMilli: q }])
           const l = r.lines[0]
@@ -85,13 +89,17 @@ describe('computeReturn properties', () => {
           expect(l.taxPaise).toBeGreaterThanOrEqual(0)
           sumTotal += l.lineTotalPaise
           sumTax += l.taxPaise
+          sumCess += l.cessPaise ?? 0
+          expect(l.cessPaise ?? 0).toBeLessThanOrEqual(l.taxPaise)
+          expect(sumCess).toBeLessThanOrEqual(base.cessPaise)
           expect(sumTotal).toBeLessThanOrEqual(base.lineTotalPaise)
           expect(sumTax).toBeLessThanOrEqual(base.taxPaise)
           const cur = inv.lines[0]
-          inv = asInvoice([{ ...cur, returnedQtyMilli: cur.returnedQtyMilli + q, returnedTotalPaise: cur.returnedTotalPaise + l.lineTotalPaise, returnedTaxPaise: cur.returnedTaxPaise + (l.taxPaise ?? 0) }])
+          inv = asInvoice([{ ...cur, returnedQtyMilli: cur.returnedQtyMilli + q, returnedTotalPaise: cur.returnedTotalPaise + l.lineTotalPaise, returnedTaxPaise: cur.returnedTaxPaise + (l.taxPaise ?? 0), returnedCessPaise: cur.returnedCessPaise + (l.cessPaise ?? 0) }])
         }
         expect(sumTotal).toBe(base.lineTotalPaise)
         expect(sumTax).toBe(base.taxPaise)
+        expect(sumCess).toBe(base.cessPaise) // cess is reversed exactly too
         expect(() => computeReturn(inv, [{ lineNo: 1, qtyMilli: 1 }])).toThrow(/return_exceeds_sold/)
       }),
       { numRuns: 2000 },
@@ -112,7 +120,7 @@ describe('computeReturn properties', () => {
   })
 
   it('refuses over-return, unknown lines, bad quantities', () => {
-    const inv = asInvoice([{ lineNo: 1, productId: P1, name: 'x', unit: 'piece', qtyMilli: 2000, unitPricePaise: 1, discountPaise: 0, hsn: null, taxRateBp: 0, taxPaise: 0, lineTotalPaise: 500, returnedQtyMilli: 0, returnedTaxPaise: 0, returnedTotalPaise: 0 }])
+    const inv = asInvoice([{ lineNo: 1, productId: P1, name: 'x', unit: 'piece', qtyMilli: 2000, unitPricePaise: 1, discountPaise: 0, hsn: null, taxRateBp: 0, taxPaise: 0, cessRateBp: 0, cessPaise: 0, lineTotalPaise: 500, returnedQtyMilli: 0, returnedTaxPaise: 0, returnedCessPaise: 0, returnedTotalPaise: 0 }])
     expect(() => computeReturn(inv, [{ lineNo: 1, qtyMilli: 2001 }])).toThrow(/return_exceeds_sold/)
     expect(() => computeReturn(inv, [{ lineNo: 1, qtyMilli: 1500 }, { lineNo: 1, qtyMilli: 600 }])).toThrow(/return_exceeds_sold/)
     expect(() => computeReturn(inv, [{ lineNo: 9, qtyMilli: 1 }])).toThrow(/unknown_line/)
@@ -125,6 +133,28 @@ describe('computeReturn properties', () => {
 describe('commitReturn', () => {
   const rice = (over: Partial<CartLine> = {}) => line({ productId: P1, qtyMilli: 3000, unitPricePaise: 11800, taxRateBp: 1800, unit: 'kg', ...over })
   const soap = (over: Partial<CartLine> = {}) => line({ productId: P2, qtyMilli: 2000, unitPricePaise: 5000, taxRateBp: 500, ...over })
+
+  it('cess: stored per line on the sale, reversed in proportion by returns (exactly in total), and shown on a reprint', async () => {
+    const w = await world()
+    // 2 x Rs 50 inclusive of 18% GST and 12% cess: net 10000, GST 1385, cess 923, tax 2308, taxable 7692
+    const sale = await sell(w, [rice({ qtyMilli: 2000, unitPricePaise: 5000, cessRateBp: 1200 })], [{ mode: 'cash', amountPaise: 10000 }])
+    const payload = JSON.parse(first<{ payload: string }>(w.sqlite, "SELECT payload FROM op_log WHERE entity_type = 'invoice'")!.payload)
+    expect(payload.taxPaise).toBe(2308)
+    expect(payload.lines[0]).toMatchObject({ taxRateBp: 1800, taxPaise: 2308, cessRateBp: 1200, cessPaise: 923, lineTotalPaise: 10000 })
+    expect(first(w.sqlite, 'SELECT cess_rate_bp, cess_paise, tax_paise FROM invoice_line')).toEqual({ cess_rate_bp: 1200, cess_paise: 923, tax_paise: 2308 })
+
+    const half = await commitReturn(w.writer, w.db, ret({ invoiceId: sale.invoiceId, selections: [{ lineNo: 1, qtyMilli: 1000 }], refunds: [{ kind: 'cash', amountPaise: 5000 }] }))
+    expect(half.receipt.taxBreakup).toEqual([expect.objectContaining({ rateBp: 1800, cessRateBp: 1200, cessPaise: 462, taxPaise: 1154 - 462 })])
+    const rest = await commitReturn(w.writer, w.db, ret({ invoiceId: sale.invoiceId, selections: [{ lineNo: 1, qtyMilli: 1000 }], refunds: [{ kind: 'cash', amountPaise: 5000 }] }))
+    const notes = (w.sqlite.prepare("SELECT payload FROM op_log WHERE entity_type = 'credit_note' ORDER BY local_seq").all() as { payload: string }[]).map((r) => JSON.parse(r.payload))
+    expect(notes.map((n) => n.lines[0].cessPaise)).toEqual([462, 461])
+    expect(notes.reduce((a, n) => a + n.lines[0].cessPaise, 0)).toBe(923) // every paisa of cess is reversed, never more
+    expect(notes.reduce((a, n) => a + n.lines[0].taxPaise, 0)).toBe(2308)
+    expect(rest.totalPaise + half.totalPaise).toBe(10000)
+
+    const reprint = receiptFromInvoice(await loadInvoiceDetail(w.db, sale.invoiceId), { ...defaultProfile(), gstMode: 'regular' })
+    expect(reprint.taxBreakup).toEqual([expect.objectContaining({ rateBp: 1800, cessRateBp: 1200, cessPaise: 923, taxPaise: 1385, taxablePaise: 7692 })])
+  })
 
   it('loads the invoice with lines, payments and what was already returned', async () => {
     const w = await world()

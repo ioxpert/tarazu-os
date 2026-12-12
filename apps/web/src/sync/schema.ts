@@ -115,6 +115,8 @@ export const READ_MODEL_TABLES = {
     hsn: column.text,
     tax_rate_bp: column.integer,
     tax_paise: column.integer,
+    cess_rate_bp: column.integer,
+    cess_paise: column.integer,
     line_total_paise: column.integer,
   }),
   credit_note: new Table({

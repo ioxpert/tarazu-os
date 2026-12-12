@@ -26,11 +26,15 @@ export interface ReturnInvoiceLine {
   discountPaise: number
   hsn: string | null
   taxRateBp: number
+  /** GST and cess (the cess part is cessPaise). */
   taxPaise: number
+  cessRateBp: number
+  cessPaise: number
   lineTotalPaise: number
   /** Cumulative over earlier credit notes (local credit_note.lines). */
   returnedQtyMilli: number
   returnedTaxPaise: number
+  returnedCessPaise: number
   returnedTotalPaise: number
 }
 
@@ -83,6 +87,8 @@ interface LineRow {
   hsn: string | null
   tax_rate_bp: number
   tax_paise: number
+  cess_rate_bp: number | null
+  cess_paise: number | null
   line_total_paise: number
 }
 
@@ -95,7 +101,7 @@ export async function loadInvoiceForReturn(db: StateReader, invoiceId: string): 
   if (!inv) throw new BillingError('invoice_not_found')
   const lines = await db.getAll<LineRow>(
     `SELECT l.line_no, l.product_id, p.name AS name, p.unit AS unit, l.qty_milli, l.unit_price_paise, l.discount_paise, l.hsn, l.tax_rate_bp,
-            l.tax_paise, l.line_total_paise
+            l.tax_paise, l.cess_rate_bp, l.cess_paise, l.line_total_paise
      FROM invoice_line l LEFT JOIN product p ON p.id = l.product_id
      WHERE l.invoice_id = ? ORDER BY l.line_no`,
     [invoiceId],
@@ -108,7 +114,7 @@ export async function loadInvoiceForReturn(db: StateReader, invoiceId: string): 
     'SELECT lines, total_paise FROM credit_note WHERE invoice_id = ?',
     [invoiceId],
   )
-  const returned = new Map<number, { qty: number; tax: number; total: number }>()
+  const returned = new Map<number, { qty: number; tax: number; cess: number; total: number }>()
   let returnedTotal = 0
   for (const n of notes) {
     returnedTotal += Number(n.total_paise)
@@ -119,9 +125,10 @@ export async function loadInvoiceForReturn(db: StateReader, invoiceId: string): 
       parsed = []
     }
     for (const l of parsed) {
-      const r = returned.get(l.invoiceLineNo) ?? { qty: 0, tax: 0, total: 0 }
+      const r = returned.get(l.invoiceLineNo) ?? { qty: 0, tax: 0, cess: 0, total: 0 }
       r.qty += Number(l.qtyMilli)
       r.tax += Number(l.taxPaise)
+      r.cess += Number(l.cessPaise ?? 0)
       r.total += Number(l.lineTotalPaise)
       returned.set(l.invoiceLineNo, r)
     }
@@ -137,7 +144,7 @@ export async function loadInvoiceForReturn(db: StateReader, invoiceId: string): 
     partyId: inv.party_id,
     totalPaise: Number(inv.total_paise),
     lines: lines.map((l) => {
-      const r = returned.get(Number(l.line_no)) ?? { qty: 0, tax: 0, total: 0 }
+      const r = returned.get(Number(l.line_no)) ?? { qty: 0, tax: 0, cess: 0, total: 0 }
       return {
         lineNo: Number(l.line_no),
         productId: l.product_id,
@@ -149,9 +156,12 @@ export async function loadInvoiceForReturn(db: StateReader, invoiceId: string): 
         hsn: l.hsn,
         taxRateBp: Number(l.tax_rate_bp),
         taxPaise: Number(l.tax_paise),
+        cessRateBp: Number(l.cess_rate_bp ?? 0),
+        cessPaise: Number(l.cess_paise ?? 0),
         lineTotalPaise: Number(l.line_total_paise),
         returnedQtyMilli: r.qty,
         returnedTaxPaise: r.tax,
+        returnedCessPaise: r.cess,
         returnedTotalPaise: r.total,
       }
     }),
@@ -189,12 +199,18 @@ export function computeReturn(invoice: ReturnInvoice, selections: readonly Retur
       : Math.min(leftTotal, Math.max(0, mulDiv(l.lineTotalPaise, after, l.qtyMilli) - l.returnedTotalPaise))
     let tax = last ? leftTax : Math.min(leftTax, Math.max(0, mulDiv(l.taxPaise, after, l.qtyMilli) - l.returnedTaxPaise))
     if (!last) tax = Math.min(tax, total)
+    // cess is the cess share of the tax being reversed, prorated the same way and never more than that tax
+    const leftCess = l.cessPaise - l.returnedCessPaise
+    let cess = last ? leftCess : Math.min(leftCess, Math.max(0, mulDiv(l.cessPaise, after, l.qtyMilli) - l.returnedCessPaise))
+    cess = Math.min(cess, Math.max(0, tax))
     lines.push({
       invoiceLineNo: lineNo,
       productId: l.productId,
       qtyMilli: qty,
       taxRateBp: l.taxRateBp,
       taxPaise: Math.max(0, tax),
+      cessRateBp: l.cessRateBp,
+      cessPaise: Math.max(0, cess),
       lineTotalPaise: Math.max(0, total),
     })
   }
@@ -277,6 +293,8 @@ function receiptOf(input: CommitReturnInput, s: StoredReturn): ReceiptData {
     discountPaise: 0,
     taxRateBp: l.taxRateBp ?? 0,
     taxPaise: l.taxPaise,
+    cessRateBp: l.cessRateBp ?? 0,
+    cessPaise: l.cessPaise ?? 0,
     taxablePaise: l.lineTotalPaise - l.taxPaise,
     lineTotalPaise: l.lineTotalPaise,
   }))

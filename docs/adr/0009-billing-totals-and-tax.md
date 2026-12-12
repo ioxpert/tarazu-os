@@ -81,7 +81,7 @@ ever written into it (rule 10).
 - Expected cash for devices that share one drawer, and shifts that span midnight or were never closed.
 - Whether UPI/card refunds above a limit also need owner approval.
 - Whether `tax_rate_mismatch` should apply to composition and non-GST merchants who record an HSN.
-- Cess: `tax_rule.cess_bp` is synced but not yet applied to line totals.
+- Cess: applied in billing since ADR 0016.
 - Source of the master data (licensed catalogue, crowd-sourced from consenting merchants) and its update cadence.
 
 ## Addendum: unapproved discount band (server)

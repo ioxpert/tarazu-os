@@ -568,6 +568,54 @@
     "profitPin": "Owner PIN to see profit",
     "profitReason": "View profit",
     "noCost": "No purchase price on record",
-    "costMissing": "Left out of profit: {{sales}} sold items and {{stock}} stocked items have no purchase price ({{amount}} of sales). Enter a purchase to include them."
+    "costMissing": "Left out of profit: {{sales}} sold items and {{stock}} stocked items have no purchase price ({{amount}} of sales). Enter a purchase to include them.",
+    "gstLink": "GST summary"
+  },
+  "gst": {
+    "title": "GST summary",
+    "kind": {
+      "month": "Month",
+      "quarter": "Quarter"
+    },
+    "fy": "Financial year",
+    "quarter": "Quarter",
+    "q1": "Apr–Jun",
+    "q2": "Jul–Sep",
+    "q3": "Oct–Dec",
+    "q4": "Jan–Mar",
+    "pickMonth": "Pick a month.",
+    "net": "Sales after returns",
+    "taxable": "Taxable value",
+    "gst": "GST (CGST + SGST + IGST)",
+    "cess": "Cess",
+    "igst": "IGST",
+    "cgst": "CGST",
+    "sgst": "SGST",
+    "nonTaxable": "Not taxable",
+    "roundOff": "Round-off",
+    "returnsNetted": "Includes returns of {{amount}}",
+    "b2c": "Sales to consumers (B2C)",
+    "b2b": "Sales to GST customers (B2B)",
+    "notes": "Credit notes (returns)",
+    "against": "against {{invoice}}",
+    "hsn": "HSN summary",
+    "none": "Nothing in this period.",
+    "assumed_one": "{{count}} bill has no customer GSTIN; it is counted as sold within {{state}}.",
+    "assumed_other": "{{count}} bills have no customer GSTIN; they are counted as sold within {{state}}.",
+    "stateMissing": "Your business state is not set in Settings, so sales to GST customers from other states cannot be told apart and show as CGST + SGST.",
+    "hsnMissing_one": "{{count}} sold item has no HSN code. Add it to the item so it appears in the HSN summary.",
+    "hsnMissing_other": "{{count}} sold items have no HSN code. Add them to the items so they appear in the HSN summary.",
+    "doc": {
+      "bill_of_supply": "Bills of supply",
+      "retail_invoice": "Retail invoices"
+    },
+    "csv": {
+      "b2b": "Download B2B (CSV)",
+      "b2cs": "Download B2C (CSV)",
+      "cdnr": "Download credit notes (CSV)",
+      "hsn": "Download HSN (CSV)"
+    },
+    "print": "Print / save as PDF",
+    "note": "Prepared from the bills on this device. Your accountant should check the files before filing."
   }
 }

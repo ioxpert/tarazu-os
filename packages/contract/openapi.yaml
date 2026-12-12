@@ -1879,9 +1879,11 @@ components:
         unitPricePaise: { type: integer, format: int64, minimum: 0 }
         discountPaise: { type: integer, format: int64, minimum: 0, default: 0 }
         hsn: { type: [string, 'null'] }
-        taxRateBp: { type: integer, minimum: 0, maximum: 10000, default: 0 }
-        taxPaise: { type: integer, format: int64, minimum: 0, default: 0 }
-        lineTotalPaise: { type: integer, format: int64, description: 'Line amount including tax, after line discount' }
+        taxRateBp: { type: integer, minimum: 0, maximum: 10000, default: 0, description: 'GST rate (CGST + SGST or IGST), excluding cess' }
+        taxPaise: { type: integer, format: int64, minimum: 0, default: 0, description: 'All indirect tax on the line: GST AND cess. GST alone is taxPaise - cessPaise.' }
+        cessRateBp: { type: integer, minimum: 0, maximum: 10000, default: 0, description: 'Compensation cess, ad valorem on the taxable value (ADR 0016)' }
+        cessPaise: { type: integer, format: int64, minimum: 0, default: 0, description: 'The cess part of taxPaise; never more than taxPaise' }
+        lineTotalPaise: { type: integer, format: int64, description: 'Line amount including tax and cess, after line discount' }
     InvoicePayload:
       type: object
       description: |
@@ -1914,7 +1916,9 @@ components:
         productId: { type: string, format: uuid }
         qtyMilli: { type: integer, format: int64, minimum: 1 }
         taxRateBp: { type: integer, minimum: 0, maximum: 10000, default: 0 }
-        taxPaise: { type: integer, format: int64, minimum: 0 }
+        taxPaise: { type: integer, format: int64, minimum: 0, description: 'GST and cess reversed, as on the invoice line' }
+        cessRateBp: { type: integer, minimum: 0, maximum: 10000, default: 0 }
+        cessPaise: { type: integer, format: int64, minimum: 0, default: 0, description: 'The cess part of taxPaise' }
         lineTotalPaise: { type: integer, format: int64, minimum: 0 }
     CreditNotePayload:
       type: object

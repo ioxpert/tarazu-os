@@ -26,6 +26,8 @@ export interface CartLine {
   taxRateBp: number
   /** 'rule' = server tax rule table, 'item' = merchant fallback rate on the item, 'none' = no rate known. */
   taxRateSource: 'rule' | 'item' | 'none'
+  /** Compensation cess rate (bp) from the tax rule at pricing time; absent/0 = none. Ad valorem on the taxable value (ADR 0016). */
+  cessRateBp?: number
   discount: Discount | null
 }
 
@@ -45,8 +47,13 @@ export interface PricedLine {
   grossPaise: number
   /** Line discount plus this line's share of the bill discount. Tax is computed AFTER it. */
   discountPaise: number
+  /** GST rate (CGST + SGST), excluding cess. */
   taxRateBp: number
+  /** ALL indirect tax on the line: GST and cess. GST alone is taxPaise - cessPaise. */
   taxPaise: number
+  cessRateBp: number
+  /** The cess part of taxPaise. */
+  cessPaise: number
   /** Amount before tax (grossPaise - discountPaise - taxPaise when inclusive). */
   taxablePaise: number
   /** After discount, including tax. This is InvoiceLine.lineTotalPaise. */
@@ -54,10 +61,14 @@ export interface PricedLine {
 }
 
 export interface TaxBreakupRow {
+  /** GST rate of the rows grouped here. */
   rateBp: number
+  cessRateBp: number
   taxablePaise: number
+  /** GST only (cess is separate): bill.taxPaise = sum(taxPaise + cessPaise) over the rows. */
   taxPaise: number
-  /** Intra-state split for display: cgst = floor(tax / 2), sgst = tax - cgst. */
+  cessPaise: number
+  /** Intra-state split of the GST for display: cgst = floor(tax / 2), sgst = tax - cgst. */
   cgstPaise: number
   sgstPaise: number
 }
@@ -67,7 +78,10 @@ export interface PricedBill {
   lines: PricedLine[]
   /** Sum of taxablePaise = InvoicePayload.subtotalPaise. */
   subtotalPaise: number
+  /** GST and cess together. */
   taxPaise: number
+  /** The cess part of taxPaise. */
+  cessPaise: number
   /** Total discount given (info for the receipt). The invoice header discountPaise is always 0 (ADR 0006). */
   discountPaise: number
   /** Cash rounding to the nearest rupee, -50..+50 paise. */

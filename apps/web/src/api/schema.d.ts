@@ -1519,16 +1519,31 @@ export interface components {
              */
             discountPaise: number;
             hsn?: string | null;
-            /** @default 0 */
+            /**
+             * @description GST rate (CGST + SGST or IGST), excluding cess
+             * @default 0
+             */
             taxRateBp: number;
             /**
              * Format: int64
+             * @description All indirect tax on the line: GST AND cess. GST alone is taxPaise - cessPaise.
              * @default 0
              */
             taxPaise: number;
             /**
+             * @description Compensation cess, ad valorem on the taxable value (ADR 0016)
+             * @default 0
+             */
+            cessRateBp: number;
+            /**
              * Format: int64
-             * @description Line amount including tax, after line discount
+             * @description The cess part of taxPaise; never more than taxPaise
+             * @default 0
+             */
+            cessPaise: number;
+            /**
+             * Format: int64
+             * @description Line amount including tax and cess, after line discount
              */
             lineTotalPaise: number;
         };
@@ -1578,8 +1593,19 @@ export interface components {
             qtyMilli: number;
             /** @default 0 */
             taxRateBp: number;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description GST and cess reversed, as on the invoice line
+             */
             taxPaise: number;
+            /** @default 0 */
+            cessRateBp: number;
+            /**
+             * Format: int64
+             * @description The cess part of taxPaise
+             * @default 0
+             */
+            cessPaise: number;
             /** Format: int64 */
             lineTotalPaise: number;
         };

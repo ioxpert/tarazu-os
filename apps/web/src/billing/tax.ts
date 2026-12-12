@@ -69,9 +69,10 @@ export function resolveLineTax(
   item: { hsn: string | null; taxRateBp: number | null },
   rules: readonly TaxRule[],
   onDate: string,
-): { rateBp: number; source: 'rule' | 'item' | 'none' } {
+): { rateBp: number; cessRateBp: number; source: 'rule' | 'item' | 'none' } {
   const rule = resolveTaxRule(rules, item.hsn, onDate)
-  if (rule) return { rateBp: rule.rateBp, source: 'rule' }
-  if (item.taxRateBp != null) return { rateBp: item.taxRateBp, source: 'item' }
-  return { rateBp: 0, source: 'none' }
+  // cess only ever comes from the rule table: the merchant's own fallback rate is GST alone
+  if (rule) return { rateBp: rule.rateBp, cessRateBp: rule.cessBp, source: 'rule' }
+  if (item.taxRateBp != null) return { rateBp: item.taxRateBp, cessRateBp: 0, source: 'item' }
+  return { rateBp: 0, cessRateBp: 0, source: 'none' }
 }

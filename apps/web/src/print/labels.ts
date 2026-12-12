@@ -8,7 +8,7 @@ export type ReceiptLang = 'en' | 'hi' | 'en+hi'
 
 export const LABEL_KEYS = [
   'taxInvoice', 'billOfSupply', 'retailInvoice', 'creditNote', 'item', 'qty', 'rate', 'amount', 'discount', 'subtotal',
-  'total', 'roundOff', 'cgst', 'sgst', 'tax', 'taxable', 'gst', 'paid', 'change', 'customerOwes', 'upi', 'cash', 'card',
+  'total', 'roundOff', 'cgst', 'sgst', 'cess', 'tax', 'taxable', 'gst', 'paid', 'change', 'customerOwes', 'upi', 'cash', 'card',
   'credit', 'thankYou', 'visitAgain', 'gstin', 'scanToPay', 'billNo', 'date', 'customer', 'cashier', 'against', 'refund',
   'khataAdjusted', 'compositionNote', 'phone', 'ref', 'youSaved', 'duplicateCopy',
 ] as const
@@ -32,6 +32,7 @@ export const LABELS: Record<LabelKey, Row> = {
   roundOff: r('Round off', 'पूर्णांक'),
   cgst: r('CGST', 'सीजीएसटी'),
   sgst: r('SGST', 'एसजीएसटी'),
+  cess: r('Cess', 'उपकर'),
   tax: r('Tax', 'कर'),
   taxable: r('Taxable', 'कर योग्य'),
   gst: r('GST', 'जीएसटी'),

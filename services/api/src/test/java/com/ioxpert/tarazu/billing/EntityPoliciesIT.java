@@ -377,6 +377,38 @@ class EntityPoliciesIT extends ApiIT {
 	}
 
 	@Test
+	void cessIsStoredPerLineAndCheckedAgainstTheRuleLikeGstButNeverRefused() throws Exception {
+		JdbcTemplate admin = AdminSql.of(env);
+		String prefix = "7" + String.format("%03d", (int) (Math.random() * 1000));
+		admin.update("INSERT INTO tax_rule (hsn_prefix, description, rate_bp, cess_bp, effective_from) VALUES (?, 'Cess goods', 1800, 1200, '2026-01-01') ON CONFLICT DO NOTHING", prefix);
+		Seed seed = seedTenant();
+		var d = new Ops(seed);
+		inTenant(seed.tenant(), () -> jdbc.update("UPDATE business SET gst_mode = 'regular' WHERE id = ?", seed.business()));
+		UUID product = UUID.randomUUID();
+		String hsn = prefix + "1010";
+		// MRP 100.00 inclusive of 18% GST and 12% cess on the taxable value: 10000 * 18/130 = 1385, 10000 * 12/130 = 923
+		long gst = 1385, cess = 923;
+		java.util.function.BiFunction<Long, Map<String, Object>, Map<String, Object>> invoice = (number, lineOverrides) -> {
+			Map<String, Object> line = m("productId", product, "qtyMilli", 1000, "unitPricePaise", 10_000, "hsn", hsn, "taxRateBp", 1800,
+					"taxPaise", gst + cess, "cessRateBp", 1200, "cessPaise", cess, "lineTotalPaise", 10_000);
+			line.putAll(lineOverrides);
+			return m("series", "CS", "number", number, "docType", "tax_invoice", "invoiceDate", "2026-10-17",
+					"subtotalPaise", 10_000 - gst - cess, "taxPaise", gst + cess, "totalPaise", 10_000, "lines", List.of(line));
+		};
+		var res = upload(seed, d.product(product, "Cess goods"),
+				d.create("invoice", UUID.randomUUID(), invoice.apply(1L, Map.of())),
+				d.create("invoice", UUID.randomUUID(), invoice.apply(2L, Map.of("cessRateBp", 0, "cessPaise", 0))),
+				d.create("invoice", UUID.randomUUID(), invoice.apply(3L, Map.of("cessPaise", 5_000))));
+		assertThat(statusOf(res, 1)).as("cess at the rule's rate").isEqualTo("applied");
+		assertThat(statusOf(res, 2)).as("recorded, flagged: the rule has a cess the bill did not charge").isEqualTo("flagged");
+		assertThat(statusOf(res, 3)).as("recorded, flagged: more cess than tax").isEqualTo("flagged");
+		assertThat(openFlags(seed)).contains("cess_rate_mismatch", "cess_inconsistent").doesNotContain("tax_rate_mismatch");
+		assertThat(count(seed, "SELECT cess_paise FROM invoice_line l JOIN invoice i ON i.id = l.invoice_id WHERE i.number = 1")).isEqualTo(cess);
+		assertThat(count(seed, "SELECT cess_rate_bp FROM invoice_line l JOIN invoice i ON i.id = l.invoice_id WHERE i.number = 1")).isEqualTo(1200);
+		assertThat(count(seed, "SELECT count(*) FROM invoice")).as("nothing refused").isEqualTo(3);
+	}
+
+	@Test
 	void documentsAreStampedWithTheTimeTheyWereMadeNotTheTimeTheyArrived() throws Exception {
 		Seed seed = seedTenant();
 		var d = new Ops(seed);

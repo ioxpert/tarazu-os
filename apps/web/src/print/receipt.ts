@@ -204,12 +204,14 @@ export function buildReceiptLayout(data: ReceiptData, opts: ReceiptOptions): Rec
   // totals
   const cgst = data.taxBreakup.reduce((s, r) => s + r.cgstPaise, 0)
   const sgst = data.taxBreakup.reduce((s, r) => s + r.sgstPaise, 0)
+  const cess = data.taxBreakup.reduce((s, r) => s + (r.cessPaise ?? 0), 0)
   if (isTaxInvoice) {
     blocks.push(...kv('totals', L('subtotal'), money(data.subtotalPaise), cols))
-    if (data.taxPaise > 0) {
+    if (cgst + sgst > 0) {
       blocks.push(...kv('totals', L('cgst'), money(cgst), cols))
       blocks.push(...kv('totals', L('sgst'), money(sgst), cols))
     }
+    if (cess > 0) blocks.push(...kv('totals', L('cess'), money(cess), cols))
   }
   if (data.roundOffPaise !== 0) {
     blocks.push(...kv('totals', L('roundOff'), (data.roundOffPaise > 0 ? '+' : '') + money(data.roundOffPaise), cols))
@@ -222,26 +224,30 @@ export function buildReceiptLayout(data: ReceiptData, opts: ReceiptOptions): Rec
   // tax breakup
   if (isTaxInvoice && data.taxBreakup.length > 0 && data.taxPaise > 0) {
     if (opts.widthMm === 80) {
+      // a cess column only when some line carries cess, so ordinary GST receipts keep their layout
+      const w = cess > 0 ? [7, 12, 9, 9, 11] : [7, 14, 13, 14]
       blocks.push(
         row('taxhead', [
-          { text: colHead('gst', lang) + '%', width: 7, align: 'left' },
-          { text: colHead('taxable', lang), width: 14, align: 'right' },
-          { text: colHead('cgst', lang), width: 13, align: 'right' },
-          { text: colHead('sgst', lang), width: 14, align: 'right' },
+          { text: colHead('gst', lang) + '%', width: w[0], align: 'left' },
+          { text: colHead('taxable', lang), width: w[1], align: 'right' },
+          { text: colHead('cgst', lang), width: w[2], align: 'right' },
+          { text: colHead('sgst', lang), width: w[3], align: 'right' },
+          ...(cess > 0 ? [{ text: colHead('cess', lang), width: w[4], align: 'right' as const }] : []),
         ], true),
       )
       for (const r of data.taxBreakup) {
         blocks.push(
           row('tax', [
-            { text: `${formatRate(r.rateBp)}%`, width: 7, align: 'left' },
-            { text: money(r.taxablePaise), width: 14, align: 'right' },
-            { text: money(r.cgstPaise), width: 13, align: 'right' },
-            { text: money(r.sgstPaise), width: 14, align: 'right' },
+            { text: `${formatRate(r.rateBp)}%`, width: w[0], align: 'left' },
+            { text: money(r.taxablePaise), width: w[1], align: 'right' },
+            { text: money(r.cgstPaise), width: w[2], align: 'right' },
+            { text: money(r.sgstPaise), width: w[3], align: 'right' },
+            ...(cess > 0 ? [{ text: money(r.cessPaise ?? 0), width: w[4], align: 'right' as const }] : []),
           ]),
         )
       }
     } else {
-      const text = `${colHead('gst', lang)}: ` + data.taxBreakup.map((r) => `${formatRate(r.rateBp)}% ${money(r.taxPaise)}`).join(', ')
+      const text = `${colHead('gst', lang)}: ` + data.taxBreakup.map((r) => `${formatRate(r.rateBp)}% ${money(r.taxPaise)}${r.cessPaise > 0 ? ` +${formatRate(r.cessRateBp)}% ${L('cess')} ${money(r.cessPaise)}` : ''}`).join(', ')
       blocks.push(...textRows('tax', text, cols, 'left'))
     }
     rule()

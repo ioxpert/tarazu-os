@@ -204,6 +204,8 @@ export async function commitSale(writer: OpLogWriter, db: Pick<LocalDb, 'getAll'
               hsn: b.hsn,
               taxRateBp: b.taxRateBp,
               taxPaise: b.taxPaise,
+              cessRateBp: b.cessRateBp,
+              cessPaise: b.cessPaise,
               lineTotalPaise: b.lineTotalPaise,
             })),
           },
@@ -220,10 +222,10 @@ export async function commitSale(writer: OpLogWriter, db: Pick<LocalDb, 'getAll'
           },
           ...bill.lines.map((b) => ({
             sql: `INSERT OR REPLACE INTO invoice_line (id, tenant_id, invoice_id, line_no, product_id, qty_milli, unit_price_paise,
-                    discount_paise, hsn, tax_rate_bp, tax_paise, line_total_paise) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                    discount_paise, hsn, tax_rate_bp, tax_paise, cess_rate_bp, cess_paise, line_total_paise) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             params: [
               `${invoiceId}:${b.lineNo}`, tenantId, invoiceId, b.lineNo, b.productId, b.qtyMilli, b.unitPricePaise,
-              b.discountPaise, b.hsn, b.taxRateBp, b.taxPaise, b.lineTotalPaise,
+              b.discountPaise, b.hsn, b.taxRateBp, b.taxPaise, b.cessRateBp, b.cessPaise, b.lineTotalPaise,
             ],
           })),
         ],

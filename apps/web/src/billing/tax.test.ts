@@ -37,9 +37,15 @@ describe('resolveTaxRule (mirrors server TaxRules.resolve)', () => {
 describe('resolveLineTax', () => {
   const rules = [rule('1006', 500, '2017-07-01')]
   it('rule > item > none', () => {
-    expect(resolveLineTax({ hsn: '1006', taxRateBp: 1800 }, rules, '2026-10-17')).toEqual({ rateBp: 500, source: 'rule' })
-    expect(resolveLineTax({ hsn: null, taxRateBp: 1800 }, rules, '2026-10-17')).toEqual({ rateBp: 1800, source: 'item' })
-    expect(resolveLineTax({ hsn: null, taxRateBp: null }, rules, '2026-10-17')).toEqual({ rateBp: 0, source: 'none' })
+    expect(resolveLineTax({ hsn: '1006', taxRateBp: 1800 }, rules, '2026-10-17')).toEqual({ rateBp: 500, cessRateBp: 0, source: 'rule' })
+    expect(resolveLineTax({ hsn: null, taxRateBp: 1800 }, rules, '2026-10-17')).toEqual({ rateBp: 1800, cessRateBp: 0, source: 'item' })
+    expect(resolveLineTax({ hsn: null, taxRateBp: null }, rules, '2026-10-17')).toEqual({ rateBp: 0, cessRateBp: 0, source: 'none' })
+  })
+
+  it('cess comes only from the rule, never from the merchant fallback rate', () => {
+    const withCess = [{ ...rule('2202', 1800, '2017-07-01'), cessBp: 1200 }]
+    expect(resolveLineTax({ hsn: '22021010', taxRateBp: 500 }, withCess, '2026-10-17')).toEqual({ rateBp: 1800, cessRateBp: 1200, source: 'rule' })
+    expect(resolveLineTax({ hsn: '99999999', taxRateBp: 500 }, withCess, '2026-10-17').cessRateBp).toBe(0)
   })
 })
 

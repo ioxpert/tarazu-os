@@ -21,6 +21,7 @@ export interface PayloadByEntity {
   shift: S['ShiftPayload']
   shift_close: S['ShiftClosePayload']
   data_export: S['DataExportPayload']
+  payment_allocation: S['PaymentAllocationPayload']
 }
 export type EntityType = keyof PayloadByEntity
 export type OpType = S['Operation']['opType']

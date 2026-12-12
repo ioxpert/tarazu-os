@@ -165,15 +165,17 @@ class SchemaGuardIT extends ApiIT {
 		UUID invoice = UUID.randomUUID();
 		UUID order = UUID.randomUUID();
 		UUID shift = UUID.randomUUID();
+		UUID pay = UUID.randomUUID();
 		Map<String, Object> line = m("productId", product, "qtyMilli", 1000, "unitPricePaise", 100, "taxRateBp", 0, "taxPaise", 0, "lineTotalPaise", 100);
 		var res = upload(s, d.product(product, "P"), d.party(party, "A"), d.party(party2, "B"),
 				d.create("price_version", UUID.randomUUID(), m("productId", product, "priceType", "mrp", "amountPaise", 100, "effectiveFrom", "2026-01-01T00:00:00Z")),
 				d.create("party_merge", UUID.randomUUID(), m("sourcePartyId", party2, "targetPartyId", party)),
 				d.stock(UUID.randomUUID(), product, -1000, "sale"),
 				d.khata(UUID.randomUUID(), party, "debit", 100),
-				d.create("payment", UUID.randomUUID(), m("partyId", party, "direction", "in", "mode", "cash", "amountPaise", 50)),
+				d.create("payment", pay, m("partyId", party, "direction", "in", "mode", "cash", "amountPaise", 50)),
 				d.create("invoice", invoice, m("series", "S", "number", 1, "docType", "retail_invoice", "invoiceDate", "2026-10-17",
 						"subtotalPaise", 100, "totalPaise", 100, "lines", List.of(line))),
+				d.create("payment_allocation", UUID.randomUUID(), m("paymentId", pay, "invoiceId", invoice, "amountPaise", 50)),
 				d.create("credit_note", UUID.randomUUID(), m("series", "CN", "number", 1, "invoiceId", invoice, "reason", "r", "totalPaise", 10)),
 				d.create("shift", shift, m("openingCashPaise", 500, "openedAt", "2026-10-17T09:00:00Z")),
 				d.create("shift_close", UUID.randomUUID(), m("shiftId", shift, "declaredCashPaise", 550, "expectedCashPaise", 550, "closedAt", "2026-10-17T18:00:00Z")),

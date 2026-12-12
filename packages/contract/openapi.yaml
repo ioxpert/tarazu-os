@@ -1294,7 +1294,7 @@ components:
           type: string
           minLength: 1
           maxLength: 64
-          examples: [product, price_version, party, party_merge, stock_movement, invoice, credit_note, purchase_receipt, order, order_transition, payment, khata_entry, shift, shift_close, data_export]
+          examples: [product, price_version, party, party_merge, stock_movement, invoice, credit_note, purchase_receipt, order, order_transition, payment, khata_entry, shift, shift_close, data_export, payment_allocation]
         entityId: { type: string, format: uuid }
         opType: { type: string, enum: [create, update, void] }
         schemaVersion: { type: integer, minimum: 1 }
@@ -1815,6 +1815,19 @@ components:
         expectedCashPaise: { type: integer, format: int64 }
         closedAt: { type: string, format: date-time }
         note: { type: string }
+    PaymentAllocationPayload:
+      type: object
+      description: |
+        entityType payment_allocation, create only. Applies `amountPaise` of a customer payment to one credit invoice
+        (ADR 0019). It explains the khata balance, never changes it (balance = sum(debit) - sum(credit)). The allocations
+        of one payment may not add up to more than the payment (rejected, allocation_exceeds_payment). Allocations to one
+        invoice adding up to more than it put on credit are flagged (over_allocated), never rejected: two counters can
+        collect against the same bill while offline. Needs the payment and the invoice to have arrived first.
+      required: [paymentId, invoiceId, amountPaise]
+      properties:
+        paymentId: { type: string, format: uuid }
+        invoiceId: { type: string, format: uuid }
+        amountPaise: { type: integer, format: int64, minimum: 1 }
     DataExportPayload:
       type: object
       description: |

@@ -907,6 +907,7 @@ export interface components {
              * @example shift
              * @example shift_close
              * @example data_export
+             * @example payment_allocation
              */
             entityType: string;
             /** Format: uuid */
@@ -1436,6 +1437,21 @@ export interface components {
             /** Format: date-time */
             closedAt?: string;
             note?: string;
+        };
+        /**
+         * @description entityType payment_allocation, create only. Applies `amountPaise` of a customer payment to one credit invoice
+         *     (ADR 0019). It explains the khata balance, never changes it (balance = sum(debit) - sum(credit)). The allocations
+         *     of one payment may not add up to more than the payment (rejected, allocation_exceeds_payment). Allocations to one
+         *     invoice adding up to more than it put on credit are flagged (over_allocated), never rejected: two counters can
+         *     collect against the same bill while offline. Needs the payment and the invoice to have arrived first.
+         */
+        PaymentAllocationPayload: {
+            /** Format: uuid */
+            paymentId: string;
+            /** Format: uuid */
+            invoiceId: string;
+            /** Format: int64 */
+            amountPaise: number;
         };
         /**
          * @description entityType data_export, create only. An owner exported data from a device or took a backup. The file stays on

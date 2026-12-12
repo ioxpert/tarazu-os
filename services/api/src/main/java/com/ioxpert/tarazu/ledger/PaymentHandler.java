@@ -11,7 +11,10 @@ import com.ioxpert.tarazu.syncgateway.OperationContext;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
-/** Payments are append-only events. A mistaken payment is reversed by a new payment in the other direction. */
+/**
+ * Payments are append-only events. A mistaken payment is reversed by a new payment in the other direction. Payments
+ * register as entities (the default) so a payment_allocation can wait for its payment (ctx.require).
+ */
 @Component
 class PaymentHandler implements EntityOperationHandler {
 
@@ -21,11 +24,6 @@ class PaymentHandler implements EntityOperationHandler {
 
 	PaymentHandler(JdbcClient jdbc) {
 		this.jdbc = jdbc;
-	}
-
-	@Override
-	public boolean registersEntity() {
-		return false;
 	}
 
 	@Override

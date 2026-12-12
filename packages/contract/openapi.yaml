@@ -1294,7 +1294,7 @@ components:
           type: string
           minLength: 1
           maxLength: 64
-          examples: [product, price_version, party, party_merge, stock_movement, invoice, credit_note, purchase_receipt, order, order_transition, payment, khata_entry, shift, shift_close]
+          examples: [product, price_version, party, party_merge, stock_movement, invoice, credit_note, purchase_receipt, order, order_transition, payment, khata_entry, shift, shift_close, data_export]
         entityId: { type: string, format: uuid }
         opType: { type: string, enum: [create, update, void] }
         schemaVersion: { type: integer, minimum: 1 }
@@ -1815,6 +1815,25 @@ components:
         expectedCashPaise: { type: integer, format: int64 }
         closedAt: { type: string, format: date-time }
         note: { type: string }
+    DataExportPayload:
+      type: object
+      description: |
+        entityType data_export, create only. An owner exported data from a device or took a backup. The file stays on
+        the device; this is only the audit record (who, when, what, how many rows). Without a valid owner approval
+        the operation is flagged (approval_required), never rejected.
+      required: [kind]
+      properties:
+        kind: { type: string, enum: [export_csv, export_excel, backup] }
+        scope: { type: string, description: 'What was exported, e.g. "invoices" or "all".' }
+        rowCount: { type: integer, minimum: 0 }
+        checksum: { type: string, description: 'SHA-256 hex of a backup file.' }
+        schemaVersion: { type: integer }
+        approval:
+          type: object
+          required: [approverUserId, reason]
+          properties:
+            approverUserId: { type: string, format: uuid }
+            reason: { type: string }
     Approver:
       type: object
       required: [userId, displayName, pinSalt, pinHash, iterations]

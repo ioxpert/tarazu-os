@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { downloadCsv, GST_CSVS, gstCsv, type GstCsv } from '../gst/export'
+import { saveFile } from '../export/save'
+import { downloadCsv, GST_CSVS, gstCsv, gstWorkbook, type GstCsv } from '../gst/export'
 import { placeOfSupply } from '../gst/states'
 import { gstSummary, monthPeriod, quarterPeriod, type GstPeriod, type GstSummary, type RateRow } from '../gst/summary'
 import { formatQtyNumber, formatRupees } from '../lib/numfmt'
@@ -182,6 +183,7 @@ export default function GstSummaryScreen() {
                 {GST_CSVS.map((k: GstCsv) => (
                   <button key={k} type="button" className="btn" onClick={() => downloadCsv(`gstr1-${k}-${period?.fromDate.slice(0, 7)}.csv`, gstCsv(k, sum))} data-testid={`gst-csv-${k}`}>{t(`gst.csv.${k}`)}</button>
                 ))}
+                <Button onClick={() => void saveFile(`gstr1-${period?.fromDate.slice(0, 7)}.xlsx`, new Blob([gstWorkbook(sum) as BlobPart]), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', '.xlsx')} data-testid="gst-xlsx">{t('data.excel')}</Button>
               </div>
             )}
             <Button onClick={() => window.print()} data-testid="gst-print">{t('gst.print')}</Button>

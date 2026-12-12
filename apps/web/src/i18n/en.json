@@ -617,5 +617,35 @@
     },
     "print": "Print / save as PDF",
     "note": "Prepared from the bills on this device. Your accountant should check the files before filing."
+  },
+  "data": {
+    "title": "Data",
+    "hint": "Take your data with you: a spreadsheet for your accountant, or a backup of this device. Each needs the owner PIN and is logged.",
+    "export_csv": "Export CSV (zip)",
+    "export_excel": "Export Excel",
+    "backup": "Backup now",
+    "verify": "Check a backup file",
+    "pin": {
+      "export_csv": "Export data (CSV)",
+      "export_excel": "Export data (Excel)",
+      "backup": "Back up this device"
+    },
+    "defaultReason": "Data export",
+    "done": {
+      "export_csv": "Exported {{rows}} rows as CSV.",
+      "export_excel": "Exported {{rows}} rows to Excel.",
+      "backup": "Backup saved ({{rows}} rows)."
+    },
+    "failed": "Could not export. Try again.",
+    "valid": "This backup is valid: schema {{schema}}, {{ops}} operations.",
+    "invalid": {
+      "not_a_backup": "This is not a Tarazu backup file.",
+      "truncated": "This file is incomplete.",
+      "checksum_mismatch": "This file was changed or damaged.",
+      "newer_schema": "This backup is from a newer version of the app.",
+      "count_mismatch": "This file is missing rows."
+    },
+    "restoreLater": "Restoring a backup into a running device is not available yet. Keep the file safe.",
+    "excel": "Download Excel"
   }
 }

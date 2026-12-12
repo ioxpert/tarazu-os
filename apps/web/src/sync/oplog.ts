@@ -20,6 +20,7 @@ export interface PayloadByEntity {
   khata_entry: S['KhataEntryPayload']
   shift: S['ShiftPayload']
   shift_close: S['ShiftClosePayload']
+  data_export: S['DataExportPayload']
 }
 export type EntityType = keyof PayloadByEntity
 export type OpType = S['Operation']['opType']

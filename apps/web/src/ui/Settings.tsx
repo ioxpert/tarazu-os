@@ -6,6 +6,7 @@ import { LANGUAGES, setLanguage, storedLanguage, type LanguageCode } from '../i1
 import { SyncStatusBadge } from '../sync/SyncStatusBadge'
 import { useApp } from './app'
 import { Banner, Button, Header, Screen } from './components'
+import { DataSettings } from './DataSettings'
 import { PairCounter } from './PairCounter'
 import { connectPrinter, DEFAULT_PRINTER, loadPrinterSettings, savePrinterSettings, type PrinterSettings } from './printing'
 
@@ -105,6 +106,8 @@ export default function SettingsScreen() {
         </section>
 
         <PairCounter />
+
+        <DataSettings />
 
         <section className="field">
           <span className="label">{t('settings.sync')}</span>

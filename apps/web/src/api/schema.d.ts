@@ -906,6 +906,7 @@ export interface components {
              * @example khata_entry
              * @example shift
              * @example shift_close
+             * @example data_export
              */
             entityType: string;
             /** Format: uuid */
@@ -1435,6 +1436,26 @@ export interface components {
             /** Format: date-time */
             closedAt?: string;
             note?: string;
+        };
+        /**
+         * @description entityType data_export, create only. An owner exported data from a device or took a backup. The file stays on
+         *     the device; this is only the audit record (who, when, what, how many rows). Without a valid owner approval
+         *     the operation is flagged (approval_required), never rejected.
+         */
+        DataExportPayload: {
+            /** @enum {string} */
+            kind: "export_csv" | "export_excel" | "backup";
+            /** @description What was exported, e.g. "invoices" or "all". */
+            scope?: string;
+            rowCount?: number;
+            /** @description SHA-256 hex of a backup file. */
+            checksum?: string;
+            schemaVersion?: number;
+            approval?: {
+                /** Format: uuid */
+                approverUserId: string;
+                reason: string;
+            };
         };
         Approver: {
             /** Format: uuid */

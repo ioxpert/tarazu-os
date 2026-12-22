@@ -43,6 +43,7 @@ export const PROFILE_KEY = 'profile'
 /** A device with no profile yet bills as a non-GST retailer: no tax is charged until the merchant says otherwise. */
 export function defaultProfile(): MerchantProfile {
   return {
+    businessId: null,
     businessName: '',
     gstMode: 'non_gst',
     gstin: null,
@@ -56,12 +57,12 @@ export function defaultProfile(): MerchantProfile {
 }
 
 export const VPA_PATTERN = /^[A-Za-z0-9._-]{2,256}@[A-Za-z]{2,64}$/
-const GSTIN = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/
+export const GSTIN_PATTERN = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/
 
 export function validateProfile(p: MerchantProfile): void {
   if (!['regular', 'composition', 'non_gst'].includes(p.gstMode)) throw new BillingError('invalid_profile', 'gstMode')
   if (!['nearest_rupee', 'none'].includes(p.rounding)) throw new BillingError('invalid_profile', 'rounding')
-  if (p.gstin !== null && !GSTIN.test(p.gstin)) throw new BillingError('invalid_profile', 'gstin')
+  if (p.gstin !== null && !GSTIN_PATTERN.test(p.gstin)) throw new BillingError('invalid_profile', 'gstin')
   if (p.gstMode !== 'non_gst' && p.gstin === null) throw new BillingError('invalid_profile', 'gstin required for GST modes')
   if (p.upiVpa !== null && !VPA_PATTERN.test(p.upiVpa)) throw new BillingError('invalid_vpa')
 }

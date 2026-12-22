@@ -55,17 +55,20 @@ async function refreshFromServer(rt: SyncRuntime, onProfile: (p: MerchantProfile
   try {
     const res = await fetch(`${apiBase}/v1/identity/me`, { headers, signal: timeout() })
     if (res.ok) {
-      const me = (await res.json()) as { storeName?: string | null; business?: { name: string; gstMode: MerchantProfile['gstMode']; gstin?: string | null; stateCode?: string | null; upiVpa?: string | null } | null }
+      const me = (await res.json()) as { storeName?: string | null; business?: { id: string; address?: string | null; phone?: string | null; name: string; gstMode: MerchantProfile['gstMode']; gstin?: string | null; stateCode?: string | null; upiVpa?: string | null } | null }
       if (me.business) {
         const current = await loadProfile(rt.db as unknown as LocalDb)
         const next: MerchantProfile = {
           ...current,
+          businessId: me.business.id,
           businessName: me.business.name,
           gstMode: me.business.gstMode,
           gstin: me.business.gstin ?? null,
           stateCode: me.business.stateCode ?? null,
           // a UPI ID the owner typed on this counter is kept until the server has one
           upiVpa: me.business.upiVpa ?? current.upiVpa,
+          address: me.business.address ?? current.address,
+          phone: me.business.phone ?? current.phone,
           storeName: me.storeName ?? current.storeName,
         }
         await saveProfile(rt.db as unknown as LocalDb, next)

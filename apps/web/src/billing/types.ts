@@ -98,6 +98,8 @@ export interface Tender {
 }
 
 export interface MerchantProfile {
+  /** The server's business id, needed to edit the shop; null until fetched once. */
+  businessId: string | null
   businessName: string
   gstMode: GstMode
   gstin: string | null

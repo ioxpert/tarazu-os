@@ -351,7 +351,8 @@
       "en+hi": "English + हिन्दी"
     },
     "autoPrint": "Print right after each bill",
-    "sync": "Backup"
+    "sync": "Backup",
+    "billing": "Billing"
   },
   "setup": {
     "title": "Connect this device",
@@ -647,5 +648,24 @@
     },
     "restoreLater": "Restoring a backup into a running device is not available yet. Keep the file safe.",
     "excel": "Download Excel"
+  },
+  "shop": {
+    "name": "Shop name",
+    "gstMode": "GST type",
+    "gstin": "GSTIN",
+    "badGstin": "Enter the 15-character GSTIN.",
+    "stateCode": "State code",
+    "badState": "The state code is two digits.",
+    "needName": "Enter the shop name.",
+    "owner": "Owner",
+    "ownerPin": "Owner PIN",
+    "setPin": "Set owner PIN",
+    "save": "Save shop details",
+    "saved": "Shop details saved.",
+    "offline": "Connect to the internet to save shop details.",
+    "failed": "Could not save. Please try again.",
+    "wrongPin": "That owner PIN is not right.",
+    "locked": "Too many wrong PINs. Try again later.",
+    "noPin": "No owner PIN is set yet."
   }
 }

@@ -1442,6 +1442,7 @@ components:
           type: array
           items: { $ref: '#/components/schemas/Role' }
         storeName: { type: [string, 'null'] }
+        deviceCode: { type: [string, 'null'], description: 'Short counter code of the calling device' }
         business:
           description: The device's business (null for a tenant-level credential with no store).
           oneOf:
@@ -1526,6 +1527,7 @@ components:
         storeId: { type: string, format: uuid }
         label: { type: [string, 'null'] }
         token: { type: string, description: 'The device credential, `tzd.<tenantId>.<deviceId>.<secret>`.' }
+        deviceCode: { type: string, description: 'Short counter code of this device, e.g. A2' }
     DeviceRegistered:
       type: object
       required: [id, storeId]
@@ -1536,6 +1538,7 @@ components:
         token:
           type: [string, 'null']
           description: The device credential. Present only on first registration (201); store it securely.
+        code: { type: string, description: 'Short counter code, unique in the merchant, e.g. A1. Used in document numbers.' }
     Device:
       type: object
       required: [id, storeId, status]

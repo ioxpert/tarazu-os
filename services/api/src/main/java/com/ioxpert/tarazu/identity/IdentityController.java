@@ -34,7 +34,7 @@ import tools.jackson.databind.json.JsonMapper;
 class IdentityController {
 
 	record MeResponse(UUID tenantId, UUID deviceId, UUID storeId, UUID userId, Set<String> roles, String storeName,
-			OrgService.BusinessView business) {
+			OrgService.BusinessView business, String deviceCode) {
 	}
 
 	/** Owner PIN verifier; salt and hash are standard base64 (docs/adr/0008). */
@@ -54,7 +54,7 @@ class IdentityController {
 	record DeviceRequest(@NotNull UUID storeId, @Size(max = 100) String label) {
 	}
 
-	record DeviceRegistered(UUID id, UUID storeId, String label, String token) {
+	record DeviceRegistered(UUID id, UUID storeId, String label, String token, String code) {
 	}
 
 	record RevokeRequest(@NotBlank @Size(max = 500) String reason) {
@@ -110,12 +110,14 @@ class IdentityController {
 	MeResponse me() {
 		Principal p = TenantContext.principal();
 		OrgService.StoreContext store = null;
+		String deviceCode = null;
 		if (p.storeId() != null) {
 			tenantSession.bindCurrentTenant();
 			store = org.storeContext(p.storeId()).orElse(null);
+			deviceCode = p.deviceId() == null ? null : devices.codeOf(p.deviceId());
 		}
 		return new MeResponse(p.tenant().value(), p.deviceId(), p.storeId(), p.userId(), p.roles(),
-				store == null ? null : store.storeName(), store == null ? null : store.business());
+				store == null ? null : store.storeName(), store == null ? null : store.business(), deviceCode);
 	}
 
 	/**
@@ -169,7 +171,7 @@ class IdentityController {
 	ResponseEntity<DeviceRegistered> registerDevice(@PathVariable UUID id, @Valid @RequestBody DeviceRequest body) {
 		var reg = devices.register(id, body.storeId(), body.label());
 		return ResponseEntity.status(reg.created() ? HttpStatus.CREATED : HttpStatus.OK)
-				.body(new DeviceRegistered(reg.id(), reg.storeId(), reg.label(), reg.token()));
+				.body(new DeviceRegistered(reg.id(), reg.storeId(), reg.label(), reg.token(), reg.code()));
 	}
 
 	@PostMapping("/devices/{id}/revoke")

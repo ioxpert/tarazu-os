@@ -28,7 +28,7 @@ class PairingController {
 			@NotNull @Pattern(regexp = "[A-Za-z0-9_-]{43}") String secret) {
 	}
 
-	record Paired(UUID tenantId, UUID deviceId, UUID storeId, String label, String token) {
+	record Paired(UUID tenantId, UUID deviceId, UUID storeId, String label, String token, String deviceCode) {
 	}
 
 	private final PairingService service;
@@ -47,6 +47,6 @@ class PairingController {
 	ResponseEntity<Paired> redeem(@Valid @RequestBody RedeemRequest body) {
 		var r = service.redeem(body.code(), body.deviceId(), body.secret());
 		return ResponseEntity.status(r.created() ? HttpStatus.CREATED : HttpStatus.OK)
-				.body(new Paired(r.tenantId(), r.deviceId(), r.storeId(), r.label(), r.token()));
+				.body(new Paired(r.tenantId(), r.deviceId(), r.storeId(), r.label(), r.token(), r.deviceCode()));
 	}
 }

@@ -86,7 +86,7 @@ export async function redeemPairing(apiBase: string, rawCode: string, fetchImpl:
   }
   const paired = (await res.json()) as Paired
   clearPending()
-  return { apiBase, deviceToken: paired.token, deviceId: paired.deviceId, storeId: paired.storeId, tenantId: paired.tenantId }
+  return { apiBase, deviceToken: paired.token, deviceId: paired.deviceId, storeId: paired.storeId, tenantId: paired.tenantId, ...(paired.deviceCode ? { deviceCode: paired.deviceCode } : {}) }
 }
 
 export type PairingCreated = components['schemas']['PairingCreated']

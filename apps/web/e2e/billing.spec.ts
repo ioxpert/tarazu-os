@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { cacheOwnerPin, exec, goOffline, opTypes, queuedOps, readyHome, sellFirstResult, setProfile, sql, timings, typeKeypad, waitForOfflineReady } from './helpers'
+import { cacheOwnerPin, DEVICE, exec, goOffline, opTypes, queuedOps, readyHome, sellFirstResult, setProfile, sql, timings, typeKeypad, waitForOfflineReady } from './helpers'
 
 test.describe('offline billing', () => {
   test('a sale in airplane mode: search "parle g", three taps, saved on the device and queued for backup', async ({ page, context }) => {
@@ -453,4 +453,83 @@ test.describe('fast billing', () => {
     await page.getByTestId('complete-sale').click()
     await expect(page.getByTestId('sale-saved')).toBeVisible()
   })
+})
+
+test('a counter with a code numbers its bill, credit note and purchase from it', async ({ page }) => {
+  await page.addInitScript((c) => localStorage.setItem('tarazu.sync.config', JSON.stringify(c)), { ...DEVICE, deviceCode: 'A1' })
+  await readyHome(page)
+  await sellFirstResult(page)
+  const [inv] = await sql<{ series: string }>(page, 'SELECT series FROM invoice')
+  expect(inv.series).toMatch(/^A1-\d{2}-\d{2}$/)
+  await page.goto('/#/returns')
+  await expect(page.getByTestId('invoice-row').first()).toContainText(/A1\/\d{2}-\d{2}\/1/)
+})
+
+test('a reload in the middle of a bill keeps it', async ({ page }) => {
+  await readyHome(page)
+  await page.goto('/#/bill')
+  await page.getByTestId('item-search').fill('parle g')
+  await page.getByTestId('item-card').first().click()
+  const total = await page.getByTestId('line-total').textContent()
+  await expect.poll(async () => (await sql(page, "SELECT id FROM device_state WHERE id = 'draft_bill'")).length).toBe(1)
+  await page.reload()
+  await expect(page.getByTestId('cart-line')).toHaveCount(1)
+  await expect(page.getByTestId('line-total')).toHaveText(total!)
+})
+
+test('an item is corrected from its own screen and billing shows the new name and price', async ({ page }) => {
+  await readyHome(page)
+  await page.goto('/#/stock')
+  await page.getByTestId('stock-search').fill('parle g')
+  await page.getByTestId('stock-row').first().click()
+  await page.getByTestId('item-edit').click()
+  await page.getByTestId('if-name').fill('Parle-G Gold')
+  await page.getByTestId('if-price').fill('7.50')
+  await page.getByTestId('if-save').click()
+  await expect(page.getByTestId('stock-screen')).toBeVisible()
+  await page.goto('/#/bill')
+  await page.getByTestId('item-search').fill('parle g gold')
+  await expect(page.getByTestId('item-card').first()).toContainText('7.50')
+})
+
+test('adding an unknown item from a bill returns to that bill with it added', async ({ page }) => {
+  await readyHome(page)
+  await page.goto('/#/bill')
+  await page.getByTestId('item-search').fill('parle g')
+  await page.getByTestId('item-card').first().click()
+  await page.getByTestId('item-search').fill('')
+  await page.getByTestId('item-search').blur()
+  await page.keyboard.type('8909999999999', { delay: 5 })
+  await page.keyboard.press('Enter')
+  await page.getByRole('button', { name: /add this item/i }).click()
+  await page.getByTestId('if-name').fill('Lemon Rusk')
+  await page.getByTestId('if-price').fill('25')
+  await page.getByTestId('if-save').click()
+  await expect(page.getByTestId('cart-line')).toHaveCount(2)
+  await expect(page.getByTestId('cart-line').last()).toContainText('Lemon Rusk')
+  // the address is clean again, so a reload does not add it a second time
+  await expect(page).toHaveURL(/#\/bill$/)
+  // the draft is written just after the screen updates; reloading before that would test the race, not the address
+  await expect
+    .poll(() => page.evaluate(async () => (await (window as unknown as { __tarazu: { db: { getAll: (sql: string) => Promise<{ value: string }[]> } } }).__tarazu.db.getAll("SELECT value FROM device_state WHERE id = 'draft_bill'"))[0]?.value ?? ''))
+    .toContain('Lemon Rusk')
+  await page.reload()
+  await expect(page.getByTestId('cart-line')).toHaveCount(2)
+})
+
+test('Back and Escape close a pop-up and keep the bill', async ({ page }) => {
+  await readyHome(page)
+  await page.goto('/#/bill')
+  await page.getByTestId('item-search').fill('parle g')
+  await page.getByTestId('item-card').first().click()
+  await page.getByTestId('customer-chip').click()
+  await expect(page.getByTestId('customer-modal')).toBeVisible()
+  await page.goBack()
+  await expect(page.getByTestId('customer-modal')).toBeHidden()
+  await expect(page).toHaveURL(/#\/bill$/)
+  await expect(page.getByTestId('cart-line')).toHaveCount(1)
+  await page.getByTestId('customer-chip').click()
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('customer-modal')).toBeHidden()
+  await expect(page.getByTestId('cart-line')).toHaveCount(1)
 })

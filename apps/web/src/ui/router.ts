@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import { afterHistory } from './modalStack'
 
 /** Hash router: no dependency, works from the installed PWA and offline. Routes look like #/bill or #/receipt/<id>. */
 export interface Route {
@@ -39,7 +40,14 @@ export function useRoute(): Route {
 }
 
 export function navigate(path: string): void {
-  window.location.hash = path
+  afterHistory(() => {
+    window.location.hash = path
+  })
+}
+
+/** Like navigate, but in place of the current entry: Back does not return to what is being replaced. */
+export function redirect(path: string): void {
+  afterHistory(() => window.location.replace(`#${path}`))
 }
 
 /** Back goes to the previous screen in this session, or Home when there is none (deep link, fresh launch). */

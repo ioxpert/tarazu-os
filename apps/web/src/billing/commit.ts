@@ -16,6 +16,8 @@ export interface DeviceScope {
   tenantId: string
   storeId: string
   deviceId: string
+  /** Counter code, when the counter has one; document numbers are built from it (ADR 0020). */
+  deviceCode?: string
 }
 
 export interface PartyRef {
@@ -159,7 +161,7 @@ export async function commitSale(writer: OpLogWriter, db: Pick<LocalDb, 'getAll'
   const invoiceDate = input.invoiceDate ?? istDate(nowMs)
   const fy = financialYear(invoiceDate)
   const { tenantId, storeId, deviceId } = input.identity
-  const series = invoiceSeries(deviceId, fy)
+  const series = invoiceSeries(input.identity, fy)
   const partyId = input.party?.id ?? null
   let stored: StoredRequest | null = null
   let duplicate: StoredRequest | null = null

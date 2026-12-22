@@ -138,7 +138,7 @@ export default function TenderScreen() {
         party: bill.customer,
         tenders,
         profile: app.profile,
-        identity: { tenantId: rt.config.tenantId, storeId: rt.config.storeId, deviceId: rt.config.deviceId },
+        identity: { tenantId: rt.config.tenantId, storeId: rt.config.storeId, deviceId: rt.config.deviceId, deviceCode: rt.config.deviceCode },
         actorUserId: rt.config.actorUserId ?? null,
         approval: withApproval,
         now: nowMs(),

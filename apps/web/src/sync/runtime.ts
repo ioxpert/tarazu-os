@@ -29,6 +29,16 @@ const REFRESH_MS = 2000
 let runtimePromise: Promise<SyncRuntime> | null = null
 let activeConfig: SyncConfig | null = null
 
+/** Sales waiting to reach the server. Zero when the queue cannot be read: the entry count is shown instead. */
+async function pendingBills(db: PowerSyncDatabase): Promise<number> {
+  try {
+    const row = await db.get<{ n: number }>("SELECT count(*) AS n FROM ps_crud WHERE json_extract(data, '$.type') = 'op_log' AND json_extract(data, '$.data.entity_type') = 'invoice'")
+    return row.n
+  } catch {
+    return 0
+  }
+}
+
 /**
  * Unsent operations = queued op_log rows only. getUploadQueueStats() would also count the optimistic local-effect
  * writes (stock_balance, ...) that share the queue, and those are discarded, not sent.
@@ -63,11 +73,12 @@ async function start(): Promise<SyncRuntime> {
   await db.init()
 
   const refresh = async () => {
-    const [pending, issues] = await Promise.all([
+    const [pending, bills, issues] = await Promise.all([
       pendingOperations(db),
+      pendingBills(db),
       db.get<{ n: number }>('SELECT count(*) AS n FROM op_issue WHERE acknowledged_at IS NULL'),
     ])
-    syncStore.update({ pendingOps: pending, openIssues: issues.n })
+    syncStore.update({ pendingOps: pending, pendingBills: bills, openIssues: issues.n })
   }
 
   const signals: SyncSignals = {

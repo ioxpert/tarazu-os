@@ -1045,6 +1045,8 @@ export interface components {
             userId?: string | null;
             roles: components["schemas"]["Role"][];
             storeName?: string | null;
+            /** @description Short counter code of the calling device */
+            deviceCode?: string | null;
             /** @description The device's business (null for a tenant-level credential with no store). */
             business?: components["schemas"]["Business"] | null;
         };
@@ -1130,6 +1132,8 @@ export interface components {
             label?: string | null;
             /** @description The device credential, `tzd.<tenantId>.<deviceId>.<secret>`. */
             token: string;
+            /** @description Short counter code of this device, e.g. A2 */
+            deviceCode?: string;
         };
         DeviceRegistered: {
             /** Format: uuid */
@@ -1139,6 +1143,8 @@ export interface components {
             label?: string | null;
             /** @description The device credential. Present only on first registration (201); store it securely. */
             token?: string | null;
+            /** @description Short counter code, unique in the merchant, e.g. A1. Used in document numbers. */
+            code?: string;
         };
         Device: {
             /** Format: uuid */

@@ -166,7 +166,7 @@ export default function OnboardingPage({ mode, apiBase = '/api', fetchImpl, onDo
         const deviceId = uuidv7()
         const reg = await api.registerDevice(s.token, deviceId, store, 'This device')
         if (!reg.token) throw new ApiProblem(0, 'no_token', 'no device token')
-        saveSyncConfig({ apiBase, deviceToken: reg.token, deviceId, storeId: store, tenantId: s.tenantId, actorUserId: s.userId })
+        saveSyncConfig({ apiBase, deviceToken: reg.token, deviceId, storeId: store, tenantId: s.tenantId, actorUserId: s.userId, deviceCode: reg.code })
         // from here only this phone's device token is kept; the owner's session stays in memory for the PIN step
         clearSession()
         setError(null)

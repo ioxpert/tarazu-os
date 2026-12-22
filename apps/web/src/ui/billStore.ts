@@ -72,7 +72,10 @@ export const billStore = {
   },
   /** Called when Pay is tapped; stable until the cart changes. */
   ensureRequestId(): string {
-    if (!state.requestId) state = { ...state, requestId: crypto.randomUUID() }
+    if (!state.requestId) {
+      state = { ...state, requestId: crypto.randomUUID() }
+      emit() // saved with the draft before the sale is written, so a killed app cannot offer a sold bill again
+    }
     return state.requestId!
   },
   undo() {
@@ -84,6 +87,12 @@ export const billStore = {
   /** Start a new bill (after a sale, or discard). Not undoable on purpose: a finished sale must stay finished. */
   clear() {
     state = EMPTY
+    undoStack = []
+    emit()
+  },
+  /** Puts back a saved bill as it was, request id included. */
+  restore(saved: BillState) {
+    state = saved
     undoStack = []
     emit()
   },

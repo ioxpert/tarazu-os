@@ -30,7 +30,7 @@ class PairingService {
 	record Created(String code, Instant expiresAt, UUID storeId, String label) {
 	}
 
-	record Redeemed(UUID tenantId, UUID deviceId, UUID storeId, String label, String token, boolean created) {
+	record Redeemed(UUID tenantId, UUID deviceId, UUID storeId, String label, String token, boolean created, String deviceCode) {
 	}
 
 	/** No 0/O/1/I: a code read off a screen and typed on a counter must not be ambiguous. 8 characters = 40 bits. */
@@ -185,7 +185,7 @@ class PairingService {
 			byte[] stored = jdbc.sql("SELECT token_hash FROM device WHERE id = :id").param("id", row.deviceId())
 					.query((rs, n) -> rs.getBytes("token_hash")).optional().orElse(null);
 			if (row.deviceId().equals(deviceId) && stored != null && MessageDigest.isEqual(stored, DeviceService.sha256(secret))) {
-				return new Redeemed(owner.tenantId(), deviceId, row.storeId(), row.label(), token, false);
+				return new Redeemed(owner.tenantId(), deviceId, row.storeId(), row.label(), token, false, devices.codeOf(deviceId));
 			}
 			throw ApiException.conflict("pairing_used", "This code has already been used");
 		}
@@ -196,11 +196,11 @@ class PairingService {
 		if (exists) {
 			throw ApiException.conflict("device_exists", "Device id already registered");
 		}
-		devices.insert(owner.tenantId(), deviceId, row.storeId(), row.label(), secret, row.createdBy());
+		String deviceCode = devices.insert(owner.tenantId(), deviceId, row.storeId(), row.label(), secret, row.createdBy());
 		jdbc.sql("UPDATE device_pairing SET consumed_at = now(), device_id = :d WHERE id = :id").param("d", deviceId).param("id", owner.pairingId()).update();
 		audit.recordFor(new AuditLog.Entry("device.paired", "device", deviceId, null, Map.of("storeId", row.storeId(), "pairingId", owner.pairingId()),
 				null, row.createdBy(), deviceId), owner.tenantId());
-		return new Redeemed(owner.tenantId(), deviceId, row.storeId(), row.label(), token, true);
+		return new Redeemed(owner.tenantId(), deviceId, row.storeId(), row.label(), token, true, deviceCode);
 	}
 
 	private static ApiException invalid() {

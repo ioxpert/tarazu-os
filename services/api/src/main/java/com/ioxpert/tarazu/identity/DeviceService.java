@@ -20,7 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 class DeviceService {
 
-	record Registration(UUID id, UUID storeId, String label, String token, boolean created) {
+	record Registration(UUID id, UUID storeId, String label, String token, boolean created, String code) {
 	}
 
 	record DeviceView(UUID id, UUID storeId, String label, String status, java.time.Instant lastSeenAt,
@@ -54,28 +54,34 @@ class DeviceService {
 			if (!existing.get().getKey().equals(storeId)) {
 				throw ApiException.conflict("device_exists", "Device id already registered to another store");
 			}
-			return new Registration(id, storeId, label, null, false);
+			return new Registration(id, storeId, label, null, false, codeOf(id));
 		}
 		String secret = newSecret();
-		insert(principal.tenant().value(), id, storeId, label, secret, principal.userId());
+		String code = insert(principal.tenant().value(), id, storeId, label, secret, principal.userId());
 		audit.record(AuditLog.Entry.of("device.registered", "device", id, null).withDetails(Map.of("storeId", storeId)));
 		String token = tokenOf(principal.tenant().value(), id, secret);
-		return new Registration(id, storeId, label, token, true);
+		return new Registration(id, storeId, label, token, true, code);
 	}
 
-	/** Inserts the device row (only the SHA-256 of the secret is stored). Needs a tenant-bound transaction. */
-	void insert(UUID tenantId, UUID id, UUID storeId, String label, String secret, UUID registeredBy) {
+	/** Inserts the device row (only the SHA-256 of the secret is stored). Needs a tenant-bound transaction. Returns the counter code. */
+	String insert(UUID tenantId, UUID id, UUID storeId, String label, String secret, UUID registeredBy) {
 		try {
-			jdbc.sql("""
+			return jdbc.sql("""
 					INSERT INTO device (id, tenant_id, store_id, label, token_hash, registered_by)
 					VALUES (:id, :tenant, :store, :label, :hash, :by)
+					RETURNING code
 					""")
 					.param("id", id).param("tenant", tenantId).param("store", storeId)
-					.param("label", label).param("hash", sha256(secret)).param("by", registeredBy).update();
+					.param("label", label).param("hash", sha256(secret)).param("by", registeredBy).query(String.class).single();
 		}
 		catch (DataIntegrityViolationException ex) {
 			throw ApiException.unprocessable("unknown_store", "Store does not exist for this tenant");
 		}
+	}
+
+	/** The counter code of a device of the bound tenant. */
+	String codeOf(UUID deviceId) {
+		return jdbc.sql("SELECT code FROM device WHERE id = :id").param("id", deviceId).query(String.class).optional().orElse(null);
 	}
 
 	static String tokenOf(UUID tenantId, UUID deviceId, String secret) {

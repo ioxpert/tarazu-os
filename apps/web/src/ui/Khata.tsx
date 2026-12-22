@@ -6,6 +6,8 @@ import { collectPayment, recordPreviousBalance, type CollectMode } from '../khat
 import { hasConsent, recordConsent } from '../khata/consent'
 import { listCustomers, loadStatement, type CustomerFilter, type CustomerRow, type CustomerSort, type Statement } from '../khata/ledger'
 import { updateCustomer } from '../khata/party'
+import { BillingError } from '../billing/errors'
+import { normalizeIndianMobile } from '../print/share'
 import { buildReminderText, buildThanksText } from '../khata/reminder'
 import { useApp } from './app'
 import { Banner, Button, Header, Keypad, Screen } from './components'
@@ -96,13 +98,16 @@ function NewCustomer() {
 
   const save = async () => {
     if (!app.rt || !name.trim()) return
-    setBusy(true)
     setError(null)
+    // checked before anything is written: a customer must not be left half saved
+    if (phone.trim() && !normalizeIndianMobile(phone)) return setError(errorText(t, new BillingError('invalid_phone')))
+    const paise = owed.trim() ? parseRupeesToPaise(owed) : 0
+    if (paise === null) return setError(t('khata.badAmount'))
+    setBusy(true)
     try {
       const rt = app.rt
       const p = await createParty(rt.writer, { tenantId: rt.config.tenantId, actorUserId: rt.config.actorUserId }, name, null)
       if (phone.trim()) await updateCustomer(rt.writer, p.id, { phone }, rt.config.actorUserId ?? null)
-      const paise = owed ? parseRupeesToPaise(owed) : null
       if (paise) {
         await recordPreviousBalance(rt.writer, {
           requestId: crypto.randomUUID(), partyId: p.id, amountPaise: paise, note: t('khata.previousNote'),
@@ -230,9 +235,9 @@ function CustomerScreen({ id }: { id: string }) {
         <PayDialog
           owedPaise={Math.max(0, c.balancePaise)}
           onClose={() => setDialog(null)}
-          onDone={async (amount, mode, reference) => {
+          onDone={async (amount, mode, reference, requestId) => {
             const rt = app.rt!
-            const res = await collectPayment(rt.writer, { requestId: crypto.randomUUID(), partyId: id, amountPaise: amount, mode, reference, identity, actorUserId: rt.config.actorUserId ?? null, now: nowMs() })
+            const res = await collectPayment(rt.writer, { requestId, partyId: id, amountPaise: amount, mode, reference, identity, actorUserId: rt.config.actorUserId ?? null, now: nowMs() })
             void rt.refresh()
             setThanks({ text: buildThanksText({ shopName: app.profile.businessName, customerName: c.name, paidPaise: amount, balancePaise: res.balanceAfterPaise, lang }) })
             setDialog(null)
@@ -246,9 +251,9 @@ function CustomerScreen({ id }: { id: string }) {
           hint={t('khata.alreadyOwesHint')}
           confirm={t('common.save')}
           onClose={() => setDialog(null)}
-          onDone={async (amount) => {
+          onDone={async (amount, requestId) => {
             const rt = app.rt!
-            await recordPreviousBalance(rt.writer, { requestId: crypto.randomUUID(), partyId: id, amountPaise: amount, note: t('khata.previousNote'), identity, actorUserId: rt.config.actorUserId ?? null, now: nowMs() })
+            await recordPreviousBalance(rt.writer, { requestId, partyId: id, amountPaise: amount, note: t('khata.previousNote'), identity, actorUserId: rt.config.actorUserId ?? null, now: nowMs() })
             void rt.refresh()
             setDialog(null)
             await load()
@@ -279,18 +284,28 @@ async function shareText(phone: string | null, text: string, db: ReturnType<type
   }
 }
 
-function AmountDialog({ title, hint, confirm, onDone, onClose }: { title: string; hint?: string; confirm: string; onDone: (paise: number) => Promise<void>; onClose: () => void }) {
+function AmountDialog({ title, hint, confirm, onDone, onClose }: { title: string; hint?: string; confirm: string; onDone: (paise: number, requestId: string) => Promise<void>; onClose: () => void }) {
   const { t } = useTranslation()
   const [text, setText] = useState('')
   const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  // one per dialog: however many times Save is tapped, it is one entry
+  const [requestId] = useState(() => crypto.randomUUID())
   const paise = parseRupeesToPaise(text || '0')
+  const submit = (amount: number) => {
+    setBusy(true)
+    onDone(amount, requestId).catch((e) => {
+      setError(errorText(t, e))
+      setBusy(false)
+    })
+  }
   return (
     <Modal title={title} onClose={onClose} testId="amount-dialog">
       {hint && <p className="muted">{hint}</p>}
       <div className="input num" data-testid="amount-shown">{text ? `₹${text}` : ' '}</div>
       <Keypad value={text} onChange={setText} decimal />
       {error && <Banner kind="error">{error}</Banner>}
-      <Button variant="primary" disabled={!paise} onClick={() => paise && onDone(paise).catch((e) => setError(errorText(t, e)))} data-testid="amount-confirm">{confirm}</Button>
+      <Button variant="primary" disabled={busy || !paise} onClick={() => paise && submit(paise)} data-testid="amount-confirm">{confirm}</Button>
     </Modal>
   )
 }
@@ -304,7 +319,7 @@ export function PayDialog({
   modes = ['cash', 'upi', 'card'],
 }: {
   owedPaise: number
-  onDone: (paise: number, mode: CollectMode, reference: string | null) => Promise<void>
+  onDone: (paise: number, mode: CollectMode, reference: string | null, requestId: string) => Promise<void>
   onClose: () => void
   title?: string
   confirmKey?: string
@@ -317,6 +332,7 @@ export function PayDialog({
   const [ref, setRef] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [requestId] = useState(() => crypto.randomUUID())
   const paise = parseRupeesToPaise(text || '0')
   const change = (v: string) => {
     // the offered full amount is replaced by the first digit typed
@@ -345,7 +361,7 @@ export function PayDialog({
         onClick={() => {
           if (!paise) return
           setBusy(true)
-          onDone(paise, mode, ref || null).catch((e) => {
+          onDone(paise, mode, ref || null, requestId).catch((e) => {
             setError(errorText(t, e))
             setBusy(false)
           })

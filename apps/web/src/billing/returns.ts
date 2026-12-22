@@ -376,7 +376,7 @@ export async function commitReturn(writer: OpLogWriter, db: StateReader, input: 
   const issuedAtIso = new Date(nowMs).toISOString()
   const fy = financialYear(istDate(nowMs))
   const { tenantId, storeId, deviceId } = input.identity
-  const series = creditNoteSeries(deviceId, fy)
+  const series = creditNoteSeries(input.identity, fy)
   let stored: StoredReturn | null = null
   let duplicate: StoredReturn | null = null
 

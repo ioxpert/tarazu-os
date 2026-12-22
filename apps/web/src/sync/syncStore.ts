@@ -7,6 +7,8 @@ import { useSyncExternalStore } from 'react'
 export interface SyncSnapshot {
   /** Operations queued on this device and not yet acknowledged by the server. */
   pendingOps: number
+  /** How many of them are sales: what a shopkeeper cares about. */
+  pendingBills: number
   connected: boolean
   hasSynced: boolean
   lastSyncedAt: number | null
@@ -23,6 +25,7 @@ export interface SyncSnapshot {
 
 const INITIAL: SyncSnapshot = {
   pendingOps: 0,
+  pendingBills: 0,
   connected: false,
   hasSynced: false,
   lastSyncedAt: null,

@@ -2,10 +2,10 @@ import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { mulDiv } from '../billing/money'
 import { formatQty, formatRupees, parseRupeesToPaise } from '../lib/numfmt'
-import { formatQtyMilli, fromBaseMilli, toBaseMilli, unitMilli, unitsOf } from '../catalogue/uom'
+import { formatQtyMilli, fromBaseMilli, hasUnit, toBaseMilli, unitMilli, unitsOf } from '../catalogue/uom'
 import type { CatalogueItem, Unit } from '../catalogue/types'
 import { listCustomers, loadStatement, type CustomerRow, type Statement } from '../khata/ledger'
-import { commitPurchase, priceLines, type PayMode, type PurchaseLineInput } from '../purchase/commit'
+import { commitPurchase, priceLines, type PayMode } from '../purchase/commit'
 import { listPurchases, loadLastCosts, marginBp, type PurchaseRow } from '../purchase/history'
 import { createSupplier, paySupplier } from '../purchase/supplier'
 import { useApp } from './app'
@@ -13,14 +13,9 @@ import { Banner, Button, Header, Keypad, Screen } from './components'
 import { errorText, Modal, nowMs, useWedgeScanner } from './common'
 import { Icon } from './icons'
 import { PayDialog } from './Khata'
-import { navigate, useRoute } from './router'
+import { purchaseStore, usePurchase, type DraftLine, type PurchaseDraft } from './purchaseStore'
+import { navigate, redirect, useRoute } from './router'
 import { CameraScanModal } from './scan'
-
-interface DraftLine extends PurchaseLineInput {
-  key: string
-  name: string
-  unit: Unit
-}
 
 const PAY_MODES = ['cash', 'upi', 'bank_transfer', 'cheque'] as const
 
@@ -38,9 +33,11 @@ export default function PurchaseRoutes() {
 function PurchaseScreen() {
   const { t, i18n } = useTranslation()
   const app = useApp()
-  const [supplier, setSupplier] = useState<{ id: string; name: string } | null>(null)
-  const [supplierRef, setSupplierRef] = useState('')
-  const [lines, setLines] = useState<DraftLine[]>([])
+  const route = useRoute()
+  const { supplier, supplierRef, lines, requestId } = usePurchase()
+  const setSupplier = (s: PurchaseDraft['supplier']) => purchaseStore.set({ supplier: s })
+  const setSupplierRef = (supplierRef: string) => purchaseStore.set({ supplierRef })
+  const setLines = (lines: DraftLine[]) => purchaseStore.set({ lines })
   const [query, setQuery] = useState('')
   const [editing, setEditing] = useState<{ item: CatalogueItem; line?: DraftLine } | null>(null)
   const [pickSupplier, setPickSupplier] = useState(false)
@@ -49,7 +46,6 @@ function PurchaseScreen() {
   const [unknown, setUnknown] = useState<string | null>(null)
   const [costs, setCosts] = useState<Map<string, number>>(new Map())
   const [error, setError] = useState<string | null>(null)
-  const [requestId] = useState(() => crypto.randomUUID())
 
   useEffect(() => {
     if (app.db) void loadLastCosts(app.db, app.items.map((i) => i.id)).then(setCosts)
@@ -61,6 +57,17 @@ function PurchaseScreen() {
     const existing = lines.find((l) => l.productId === item.id)
     setEditing({ item, line: existing })
   }
+  // back from adding an item: open it, ready for quantity and cost
+  const added = route.query.get('add')
+  useEffect(() => {
+    const item = added ? app.index.get(added) : undefined
+    if (!added) return
+    redirect('/stock/in')
+    if (item) pick(item)
+    // once per returned item; `pick` reads the lines as they are now
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [added])
+
   const onCode = (code: string) => {
     const hit = app.index.byBarcode(code)[0]
     if (hit) pick(hit)
@@ -89,10 +96,11 @@ function PurchaseScreen() {
         supplierRef,
         lines,
         payments,
-        identity: { tenantId: rt.config.tenantId, storeId: rt.config.storeId, deviceId: rt.config.deviceId },
+        identity: { tenantId: rt.config.tenantId, storeId: rt.config.storeId, deviceId: rt.config.deviceId, deviceCode: rt.config.deviceCode },
         actorUserId: rt.config.actorUserId ?? null,
         now: nowMs(),
       })
+      purchaseStore.clear()
       void rt.refresh()
       await app.reloadItems(lines.map((l) => l.productId))
       navigate(`/stock/purchases?saved=${encodeURIComponent(res.label)}&owed=${res.owedPaise}`)
@@ -123,7 +131,7 @@ function PurchaseScreen() {
         {unknown && (
           <Banner kind="warning">
             <div>{t('bill.unknownBarcode', { code: unknown })}</div>
-            <Button onClick={() => navigate(`/stock/new?barcode=${encodeURIComponent(unknown)}`)}>{t('bill.addThisItem')}</Button>
+            <Button onClick={() => navigate(`/stock/new?barcode=${encodeURIComponent(unknown)}&back=purchase`)}>{t('bill.addThisItem')}</Button>
           </Banner>
         )}
         {results.length > 0 && (
@@ -139,7 +147,7 @@ function PurchaseScreen() {
           </ul>
         )}
         {query.trim() && results.length === 0 && (
-          <Button icon="plus" onClick={() => navigate('/stock/new')}>{t('purchase.newItem')}</Button>
+          <Button icon="plus" onClick={() => navigate('/stock/new?back=purchase')} data-testid="pu-new-item">{t('purchase.newItem')}</Button>
         )}
         {lines.length === 0 ? (
           <p className="muted">{t('purchase.empty')}</p>
@@ -202,11 +210,13 @@ function PurchaseScreen() {
 function LineDialog({ item, initial, lastCost, onDone, onClose }: { item: CatalogueItem; initial?: DraftLine; lastCost: number | null; onDone: (qtyMilli: number, unitCostPaise: number, unit: Unit) => void; onClose: () => void }) {
   const { t } = useTranslation()
   const units = unitsOf(item.uom)
-  const [unit, setUnit] = useState<Unit>(initial?.unit ?? item.unit)
+  // a drafted line whose item has since changed unit is re-entered in the new one, with the same number
+  const kept = initial && hasUnit(item.uom, initial.unit) ? initial : undefined
+  const [unit, setUnit] = useState<Unit>(kept?.unit ?? item.unit)
   const [field, setField] = useState<'qty' | 'cost'>('qty')
-  const [qty, setQty] = useState(initial ? formatQtyMilli(fromBaseMilli(item.uom, initial.unit, initial.qtyMilli)) : '')
+  const [qty, setQty] = useState(kept ? formatQtyMilli(fromBaseMilli(item.uom, kept.unit, kept.qtyMilli)) : initial ? String(initial.qtyMilli / 1000) : '')
   const perUnit = (base: number, u: Unit) => mulDiv(base, unitMilli(item.uom, u), 1000)
-  const startCost = initial ? perUnit(initial.unitCostPaise, initial.unit) : lastCost !== null ? perUnit(lastCost, unit) : null
+  const startCost = kept ? perUnit(kept.unitCostPaise, kept.unit) : initial ? initial.unitCostPaise : lastCost !== null ? perUnit(lastCost, unit) : null
   const [cost, setCost] = useState(startCost !== null ? (startCost / 100).toFixed(2).replace(/\.00$/, '') : '')
   const [fresh, setFresh] = useState(initial === undefined && lastCost !== null)
 
@@ -461,9 +471,9 @@ function SupplierScreen({ id }: { id: string }) {
           modes={['cash', 'upi', 'card']}
           owedPaise={Math.max(0, owe)}
           onClose={() => setPaying(false)}
-          onDone={async (amount, mode, reference) => {
+          onDone={async (amount, mode, reference, requestId) => {
             const rt = app.rt!
-            await paySupplier(rt.writer, { requestId: crypto.randomUUID(), supplierId: id, amountPaise: amount, mode, reference, identity: { tenantId: rt.config.tenantId, storeId: rt.config.storeId, deviceId: rt.config.deviceId }, actorUserId: rt.config.actorUserId ?? null, now: nowMs() })
+            await paySupplier(rt.writer, { requestId, supplierId: id, amountPaise: amount, mode, reference, identity: { tenantId: rt.config.tenantId, storeId: rt.config.storeId, deviceId: rt.config.deviceId }, actorUserId: rt.config.actorUserId ?? null, now: nowMs() })
             void rt.refresh()
             setPaying(false)
             setSaved(true)

@@ -80,6 +80,7 @@ export default function ReceiptScreen() {
     )
   }
   const r = stored.receipt
+  const isNote = r.kind === 'credit_note'
   const hasPrinter = printer.kind !== null
   return (
     <Screen testId="receipt-screen">
@@ -91,7 +92,7 @@ export default function ReceiptScreen() {
         </Banner>
         <div className="total-line"><span>{t('receipt.total')}</span><strong className="num" data-testid="receipt-total">{formatRupees(r.totalPaise, { paise: 'auto' })}</strong></div>
         {r.changeDuePaise > 0 && <Banner kind="info"><strong data-testid="receipt-change">{t('tender.change', { amount: formatRupees(r.changeDuePaise) })}</strong></Banner>}
-        {r.creditPaise > 0 && <Banner kind="warning"><span data-testid="receipt-owes">{t('receipt.customerOwes', { name: r.customerName ?? '', amount: formatRupees(r.creditPaise) })}</span></Banner>}
+        {r.creditPaise > 0 && <Banner kind="warning"><span data-testid="receipt-owes">{t(isNote ? 'receipt.khataReduced' : 'receipt.customerOwes', { name: r.customerName ?? '', amount: formatRupees(r.creditPaise) })}</span></Banner>}
         {msg && <Banner kind={msg.kind}>{msg.text}</Banner>}
         <pre className="receipt-preview" aria-label={t('receipt.preview')}>{lines.join('\n')}</pre>
         <div className="tender-row">

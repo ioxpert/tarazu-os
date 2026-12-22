@@ -15,6 +15,8 @@ export interface SyncConfig {
   storeId: string
   tenantId: string
   actorUserId?: string | null
+  /** Short counter code from the server, e.g. 'A1'; absent on a counter set up before codes existed (ADR 0020). */
+  deviceCode?: string
 }
 
 const KEY = 'tarazu.sync.config'
@@ -30,6 +32,13 @@ export function loadSyncConfig(): SyncConfig | null {
 
 export function saveSyncConfig(config: SyncConfig): void {
   localStorage.setItem(KEY, JSON.stringify(config))
+}
+
+/** Gives a counter the code the server reports. Changes the running config too, so the next bill uses it. */
+export function adoptDeviceCode(config: SyncConfig, code: string | null | undefined): void {
+  if (!code || config.deviceCode === code) return
+  config.deviceCode = code
+  saveSyncConfig(config)
 }
 
 export function clearSyncConfig(): void {
@@ -56,7 +65,7 @@ export async function resolveConfig(apiBase: string, deviceToken: string, fetchI
   if (!ids) throw new Error('Not a device token (expected tzd.<tenant>.<device>.<secret>)')
   const res = await fetchImpl(`${apiBase}/v1/identity/me`, { headers: { Authorization: `Bearer ${deviceToken.trim()}` } })
   if (!res.ok) throw new Error(`Server refused the token (${res.status})`)
-  const me = (await res.json()) as { storeId?: string | null }
+  const me = (await res.json()) as { storeId?: string | null; deviceCode?: string | null }
   if (!me.storeId) throw new Error('Token does not belong to a registered device')
-  return { apiBase, deviceToken: deviceToken.trim(), deviceId: ids.deviceId, tenantId: ids.tenantId, storeId: me.storeId }
+  return { apiBase, deviceToken: deviceToken.trim(), deviceId: ids.deviceId, tenantId: ids.tenantId, storeId: me.storeId, ...(me.deviceCode ? { deviceCode: me.deviceCode } : {}) }
 }

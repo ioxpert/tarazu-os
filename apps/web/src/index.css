@@ -78,6 +78,21 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .row { display: flex; align-items: center; gap: 12px; padding: 8px 12px; border: 2px solid var(--line); border-radius: 12px; background: var(--surface); min-height: 56px; }
 .row-main { flex: 1 1 auto; min-width: 0; }
 .row-title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+/* a name and the phone number or price under it are two lines, never one run of text */
+.row-main > .row-title, .row-main > .muted { display: block; }
+.bill-line-name { border: 0; padding: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.bill-line-total { min-width: 72px; }
+@media (max-width: 599px) {
+  /* name and amount share the first row; quantity and remove sit under them */
+  .bill-line { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; row-gap: 4px; }
+  .bill-line-name { grid-area: 1 / 1; }
+  .bill-line-total { grid-area: 1 / 2; }
+  .bill-line .qty { grid-area: 2 / 1; justify-self: start; }
+  .bill-line-remove { grid-area: 2 / 2; justify-self: end; }
+}
+@media (max-width: 399px) {
+  [data-testid="tender-screen"] .tender-row[role="group"] { display: grid; grid-template-columns: 1fr 1fr; }
+}
 .qty { display: inline-flex; align-items: center; gap: 4px; }
 .qty button { min-width: var(--target); min-height: var(--target); border-radius: 10px; border: 2px solid var(--line); background: var(--surface); font-size: 1.3rem; cursor: pointer; }
 .total-line { display: flex; justify-content: space-between; font-size: 1.1rem; }
@@ -123,3 +138,5 @@ button, input, select, textarea { font: inherit; color: inherit; }
   .bill-body { grid-template-columns: 1.3fr 1fr; align-items: start; overflow: hidden; }
   .bill-pick, .bill-cart { max-height: 100%; overflow-y: auto; }
 }
+
+.update-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 16px; background: var(--surface); border-bottom: 1px solid var(--line); }

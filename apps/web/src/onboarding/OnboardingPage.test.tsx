@@ -125,7 +125,7 @@ describe('sign-up', () => {
     })
     await fillDetails()
     const email = await screen.findByLabelText(/code sent to a\*\*\*@x.in/i)
-    expect(email).toHaveFocus()
+    await waitFor(() => expect(email).toHaveFocus())
     expect(email).toHaveAttribute('autocomplete', 'one-time-code')
     expect(email).toHaveAttribute('inputmode', 'numeric')
     fireEvent.change(email, { target: { value: '123456' } })
@@ -207,7 +207,7 @@ async function signIn() {
   fireEvent.change(await screen.findByLabelText(/^phone/i), { target: { value: '9876543210' } })
   fireEvent.click(screen.getByRole('button', { name: /send code/i }))
   const code = await screen.findByLabelText(/6-digit code/i)
-  expect(code).toHaveFocus()
+  await waitFor(() => expect(code).toHaveFocus())
   fireEvent.change(code, { target: { value: '123456' } })
   fireEvent.click(screen.getByRole('button', { name: /^sign in$/i }))
 }

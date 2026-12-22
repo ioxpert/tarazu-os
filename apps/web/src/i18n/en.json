@@ -1,4 +1,5 @@
 {
+  "update": {"ready": "A new version is ready", "apply": "Update"},
   "app": {
     "startFailed": "The app could not start. Your sales are safe on this device. Close and reopen the app."
   },
@@ -14,6 +15,8 @@
     "loading": "Loading…"
   },
   "home": {
+    "unsentBills_one": "{{count}} bill waiting to back up",
+    "unsentBills_other": "{{count}} bills waiting to back up",
     "bill": "Bill",
     "khata": "Khata",
     "stock": "Stock",
@@ -125,6 +128,7 @@
     "returnTitle": "Approve return"
   },
   "receipt": {
+    "khataReduced": "{{amount}} adjusted off what {{name}} owes (khata)",
     "title": "Receipt",
     "saved": "Bill {{label}} saved",
     "savedHint": "Saved on this device. It backs up when the internet is on.",
@@ -179,6 +183,7 @@
     "confirm": "Make credit note"
   },
   "stock": {
+    "edit": "Edit item",
     "title": "Stock",
     "search": "Search items",
     "all": "All items",
@@ -206,6 +211,11 @@
     "countMatches": "Stock already matches."
   },
   "itemForm": {
+    "editTitle": "Edit item",
+    "badPrice": "Write the price in rupees, for example 12.50.",
+    "unitLocked": "This item already has stock or sales, so its unit cannot change.",
+    "deactivate": "Stop selling this item",
+    "deactivateExplain": "{{name}} will no longer show in billing or stock. Old bills keep it.",
     "title": "Add item",
     "name": "Item name",
     "nameRequired": "Write the item name.",
@@ -238,6 +248,7 @@
     "checkFields": "Please check the highlighted fields."
   },
   "khata": {
+    "badAmount": "Write the amount in rupees, for example 120.",
     "title": "Khata",
     "totalOwed": "Customers owe you",
     "none": "No customer owes you anything.",
@@ -671,6 +682,8 @@
     "loadFailed": "Could not load the current shop details."
   },
   "sync": {
+    "badgeBills_one": "{{count}} bill unsent",
+    "badgeBills_other": "{{count}} bills unsent",
     "label": {
       "saved_on_device": "Saved on this device",
       "backed_up": "Backed up",

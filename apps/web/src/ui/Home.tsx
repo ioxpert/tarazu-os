@@ -34,7 +34,7 @@ export default function HomeScreen() {
       <div className="status-strip">
         <span className="offline-pill" data-testid="net-state">{online ? t('home.online') : t('home.offline')}</span>
         <SyncStatusBadge />
-        {sync.pendingOps > 0 && <span>{t('home.unsent', { count: sync.pendingOps })}</span>}
+        {sync.pendingOps > 0 && <span>{sync.pendingBills > 0 ? t('home.unsentBills', { count: sync.pendingBills }) : t('home.unsent', { count: sync.pendingOps })}</span>}
       </div>
       <PendingShares />
       <TodayStrip />

@@ -7,7 +7,7 @@ import type { CartLine, Discount } from '../billing/types'
 import { formatQty, formatRupees, parseRupeesToPaise } from '../lib/numfmt'
 import { listCategories } from '../catalogue/repo'
 import { CATEGORY_TILES } from '../catalogue/starterPack/categories'
-import { toBaseMilli, unitPriceFor, unitsOf, fromBaseMilli, formatQtyMilli } from '../catalogue/uom'
+import { hasUnit, toBaseMilli, unitPriceFor, unitsOf, fromBaseMilli, formatQtyMilli } from '../catalogue/uom'
 import type { CatalogueItem, Unit } from '../catalogue/types'
 import { useApp } from './app'
 import { billStore, useBill } from './billStore'
@@ -15,7 +15,7 @@ import { Banner, Button, Header, Keypad, Screen } from './components'
 import { Modal, todayIst, useWedgeScanner } from './common'
 import { CustomerPicker } from './CustomerPicker'
 import { Icon } from './icons'
-import { navigate } from './router'
+import { navigate, redirect, useRoute } from './router'
 import { CameraScanModal } from './scan'
 
 function useDisplayName() {
@@ -83,6 +83,17 @@ export default function BillScreen() {
   )
   useWedgeScanner(onScan)
 
+  // back from adding an unknown item: it goes on the bill. The address is cleaned first so a reload cannot add it again.
+  const added = useRoute().query.get('add')
+  useEffect(() => {
+    if (!added) return
+    redirect('/bill')
+    const item = app.index.get(added)
+    if (item) void addItem(item)
+    // once per returned item
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [added])
+
   const popular = useMemo(() => {
     const pinned = app.items.filter((i) => i.active && i.pinned)
     const seen = new Set(pinned.map((i) => i.id))
@@ -135,8 +146,8 @@ export default function BillScreen() {
     if (!app.db) return
     if (bill.lines.length > 0) await hold() // never lose the bill on the counter
     const cart = await resumeHeld(app.db, id)
-    const customer = bill.customer
-    billStore.load(cart, cart.partyId ? { id: cart.partyId, name: customer?.id === cart.partyId ? customer.name : t('bill.savedCustomer') } : null)
+    const [party] = cart.partyId ? await app.db.getAll<{ name: string }>('SELECT name FROM party WHERE id = ?', [cart.partyId]) : []
+    billStore.load(cart, cart.partyId ? { id: cart.partyId, name: party?.name ?? t('bill.savedCustomer') } : null)
     setShowHeld(false)
     await refreshHeld()
   }
@@ -191,7 +202,7 @@ export default function BillScreen() {
           {unknownCode && (
             <Banner kind="warning">
               <div>{t('bill.unknownBarcode', { code: unknownCode })}</div>
-              <Button onClick={() => navigate(`/stock/new?barcode=${encodeURIComponent(unknownCode)}`)}>{t('bill.addThisItem')}</Button>
+              <Button onClick={() => navigate(`/stock/new?barcode=${encodeURIComponent(unknownCode)}&back=bill`)}>{t('bill.addThisItem')}</Button>
             </Banner>
           )}
           <div className="chips" role="group" aria-label={t('bill.categories')}>
@@ -239,8 +250,8 @@ export default function BillScreen() {
                   const item = app.index.get(l.productId)
                   const short = item?.stockMilli != null && l.qtyMilli > item.stockMilli
                   return (
-                    <li key={l.lineId} className="row" data-testid="cart-line">
-                      <button type="button" className="row-main" style={{ all: 'unset', cursor: 'pointer', flex: 1, minWidth: 0 }} onClick={() => setEditing(l.lineId)} aria-label={t('bill.editLine', { name: nameOf(l) })}>
+                    <li key={l.lineId} className="row bill-line" data-testid="cart-line">
+                      <button type="button" className="row-main bill-line-name" onClick={() => setEditing(l.lineId)} aria-label={t('bill.editLine', { name: nameOf(l) })}>
                         <div className="row-title">{nameOf(l)}</div>
                         <div className="muted">
                           {formatQty(l.qtyMilli, l.unit)} × {formatRupees(l.unitPricePaise)}
@@ -259,8 +270,8 @@ export default function BillScreen() {
                           <button type="button" aria-label={t('bill.more')} onClick={() => billStore.updateLine(l.lineId, { qtyMilli: l.qtyMilli + 1000 })}>+</button>
                         </span>
                       )}
-                      <strong className="num" style={{ minWidth: 72 }}>{formatRupees(pl.lineTotalPaise)}</strong>
-                      <Button variant="ghost" icon="close" onClick={() => billStore.removeLine(l.lineId)} aria-label={t('bill.remove', { name: nameOf(l) })} />
+                      <strong className="num bill-line-total" data-testid="line-total">{formatRupees(pl.lineTotalPaise)}</strong>
+                      <Button variant="ghost" icon="close" className="bill-line-remove" onClick={() => billStore.removeLine(l.lineId)} aria-label={t('bill.remove', { name: nameOf(l) })} />
                     </li>
                   )
                 })}
@@ -331,7 +342,7 @@ export default function BillScreen() {
       const rate = await loadCustomerRate(app.db, l.productId, c.id, new Date())
       const item = app.index.get(l.productId)
       if (rate != null) next.push({ ...l, unitPricePaise: rate, priceSource: 'customer' })
-      else if (item) {
+      else if (item && hasUnit(item.uom, l.unit)) {
         const fresh = cartLineFromItem(item, { qtyMilli: l.qtyMilli, unit: l.unit, rules: app.rules, gstMode: app.profile.gstMode, onDate, lineId: l.lineId })
         next.push(fresh ? { ...fresh, discount: l.discount } : l)
       } else next.push(l)
@@ -383,8 +394,10 @@ function safeMilli(item: CatalogueItem, unit: Unit, text: string): number | null
 }
 
 /** Quantity, unit, price and discount of one line. */
-function LineEditor({ line, item, onClose }: { line: CartLine; item: CatalogueItem | null; onClose: () => void }) {
+function LineEditor({ line, item: current, onClose }: { line: CartLine; item: CatalogueItem | null; onClose: () => void }) {
   const { t } = useTranslation()
+  // an item whose unit was changed since it was added: the line is edited in the unit it carries
+  const item = current && hasUnit(current.uom, line.unit) ? current : null
   const units = item ? unitsOf(item.uom) : [line.unit]
   const [unit, setUnit] = useState<Unit>(line.unit)
   const [qty, setQty] = useState(() => (item ? formatQtyMilli(fromBaseMilli(item.uom, line.unit, line.qtyMilli)) : String(line.qtyMilli / 1000)))

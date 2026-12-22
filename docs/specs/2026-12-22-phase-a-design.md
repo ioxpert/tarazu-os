@@ -1,6 +1,6 @@
 # Phase A: safe to hand to a shop (design)
 
-Status: draft for approval. 22 December 2026.
+Status: approved 22 December 2026. No shop is using the app yet (assumed).
 Findings referred to here are in `2026-12-22-launch-assessment.md`.
 
 ## Intent

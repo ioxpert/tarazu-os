@@ -3,57 +3,49 @@ import type { SyncSnapshot } from './syncStore'
 /** The three states a merchant sees (PRD). */
 export type SyncState = 'saved_on_device' | 'backed_up' | 'action_required'
 
-export const SYNC_LABEL: Record<SyncState, string> = {
-  saved_on_device: 'Saved on this device',
-  backed_up: 'Backed up',
-  action_required: 'Action required',
+/** Text the UI translates: a key under `sync.` in the language files, plus its values. */
+export interface Msg {
+  key: string
+  values?: Record<string, string | number>
 }
 
 export interface SyncStateInfo {
   state: SyncState
-  label: string
-  /** Why, in plain words; shown in the badge detail. */
-  reasons: string[]
+  labelKey: string
+  /** Why; shown in the badge detail. */
+  reasons: Msg[]
   /** Non-blocking advice that does not change the state. */
-  warnings: string[]
+  warnings: Msg[]
 }
 
 /** How long after the last server contact an offline, fully-uploaded device still counts as backed up. */
 export const OFFLINE_GRACE_MS = 15 * 60 * 1000
 
-const AUTH_COPY: Record<string, string> = {
-  device_revoked: 'This device was revoked by the owner. Sales stay saved here but are no longer sent.',
-  invalid_token: 'This device is not signed in to the server any more. Ask the owner to register it again.',
-  authentication_required: 'This device is not signed in to the server. Ask the owner to register it again.',
+const AUTH_KEYS: Record<string, string> = {
+  device_revoked: 'sync.revoked',
+  invalid_token: 'sync.invalidToken',
+  authentication_required: 'sync.authRequired',
 }
 
+const info = (state: SyncState, reasons: Msg[], warnings: Msg[]): SyncStateInfo => ({ state, labelKey: `sync.label.${state}`, reasons, warnings })
+
 export function deriveSyncState(s: SyncSnapshot, now: number = Date.now()): SyncStateInfo {
-  const actions: string[] = []
-  if (s.authProblem) actions.push(AUTH_COPY[s.authProblem] ?? `The server refused this device (${s.authProblem}).`)
+  const actions: Msg[] = []
+  if (s.authProblem) actions.push(AUTH_KEYS[s.authProblem] ? { key: AUTH_KEYS[s.authProblem] } : { key: 'sync.authOther', values: { code: s.authProblem } })
   if (s.uploadProblem) {
-    actions.push(`The server refused an upload (${s.uploadProblem.code || s.uploadProblem.status}): ${s.uploadProblem.detail}`)
+    actions.push({ key: 'sync.uploadRefused', values: { code: s.uploadProblem.code || s.uploadProblem.status, detail: s.uploadProblem.detail } })
   }
-  if (s.openIssues > 0) {
-    actions.push(`${s.openIssues} ${s.openIssues === 1 ? 'entry needs' : 'entries need'} your attention (rejected or flagged by the server).`)
-  }
+  if (s.openIssues > 0) actions.push({ key: 'sync.issues', values: { count: s.openIssues } })
 
-  const warnings: string[] = []
-  if (s.storagePersistent === false && s.pendingOps > 0) {
-    warnings.push('Browser storage is not protected from eviction. Install the app to keep unsent sales safe.')
-  }
+  const warnings: Msg[] = []
+  if (s.storagePersistent === false && s.pendingOps > 0) warnings.push({ key: 'sync.storage' })
 
-  if (actions.length > 0) {
-    return { state: 'action_required', label: SYNC_LABEL.action_required, reasons: actions, warnings }
-  }
+  if (actions.length > 0) return info('action_required', actions, warnings)
 
-  const saved: string[] = []
-  if (s.pendingOps > 0) saved.push(`${s.pendingOps} ${s.pendingOps === 1 ? 'entry is' : 'entries are'} waiting to be sent.`)
-  if (!s.hasSynced) saved.push('This device has not synced with the server yet.')
-  else if (!s.connected && (s.lastSyncedAt === null || now - s.lastSyncedAt > OFFLINE_GRACE_MS)) {
-    saved.push('Offline. Everything is saved on this device and will be sent when the connection returns.')
-  }
-  if (saved.length > 0) {
-    return { state: 'saved_on_device', label: SYNC_LABEL.saved_on_device, reasons: saved, warnings }
-  }
-  return { state: 'backed_up', label: SYNC_LABEL.backed_up, reasons: ['Everything on this device has reached the server.'], warnings }
+  const saved: Msg[] = []
+  if (s.pendingOps > 0) saved.push({ key: 'sync.pending', values: { count: s.pendingOps } })
+  if (!s.hasSynced) saved.push({ key: 'sync.neverSynced' })
+  else if (!s.connected && (s.lastSyncedAt === null || now - s.lastSyncedAt > OFFLINE_GRACE_MS)) saved.push({ key: 'sync.offline' })
+  if (saved.length > 0) return info('saved_on_device', saved, warnings)
+  return info('backed_up', [{ key: 'sync.allSent' }], warnings)
 }

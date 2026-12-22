@@ -22,8 +22,8 @@
     "settings": "Settings",
     "online": "Online",
     "offline": "Offline – billing works as usual",
-    "unsent_one": "{{count}} bill waiting to back up",
-    "unsent_other": "{{count}} bills waiting to back up",
+    "unsent_one": "{{count}} entry waiting to back up",
+    "unsent_other": "{{count}} entries waiting to back up",
     "history": "History",
     "reports": "Reports"
   },
@@ -667,5 +667,27 @@
     "wrongPin": "That owner PIN is not right.",
     "locked": "Too many wrong PINs. Try again later.",
     "noPin": "No owner PIN is set yet."
+  },
+  "sync": {
+    "label": {
+      "saved_on_device": "Saved on this device",
+      "backed_up": "Backed up",
+      "action_required": "Action required"
+    },
+    "revoked": "This device was revoked by the owner. Sales stay saved here but are no longer sent.",
+    "invalidToken": "This device is not signed in to the server any more. Ask the owner to register it again.",
+    "authRequired": "This device is not signed in to the server. Ask the owner to register it again.",
+    "authOther": "The server refused this device ({{code}}).",
+    "uploadRefused": "The server refused an upload ({{code}}): {{detail}}",
+    "storage": "Browser storage is not protected. Install the app to keep unsent sales safe.",
+    "neverSynced": "This device has not synced with the server yet.",
+    "offline": "Offline. Everything is saved on this device and will be sent when the connection returns.",
+    "allSent": "Everything on this device has reached the server.",
+    "issues_one": "{{count}} entry needs your attention (rejected or flagged by the server).",
+    "issues_other": "{{count}} entries need your attention (rejected or flagged by the server).",
+    "pending_one": "{{count}} entry is waiting to be sent.",
+    "pending_other": "{{count}} entries are waiting to be sent.",
+    "badge_one": "{{count}} entry unsent",
+    "badge_other": "{{count}} entries unsent"
   }
 }

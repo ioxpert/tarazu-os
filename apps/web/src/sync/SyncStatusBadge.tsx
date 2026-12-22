@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import { deriveSyncState } from './status'
 import { useSyncSnapshot } from './syncStore'
 
@@ -5,14 +6,15 @@ import { useSyncSnapshot } from './syncStore'
 export function SyncStatusBadge() {
   const snapshot = useSyncSnapshot()
   const info = deriveSyncState(snapshot)
-  const detail = [...info.reasons, ...info.warnings].join(' ')
+  const { t } = useTranslation()
+  const detail = [...info.reasons, ...info.warnings].map((m) => t(m.key, m.values)).join(' ')
   return (
     <span role="status" aria-live="polite" className="sync-badge" data-state={info.state} title={detail}>
-      <strong>{info.label}</strong>
+      <strong>{t(info.labelKey)}</strong>
       {snapshot.pendingOps > 0 && (
         <span className="sync-badge-count">
           {' '}
-          · {snapshot.pendingOps} unsent
+          · {t('sync.badge', { count: snapshot.pendingOps })}
         </span>
       )}
       <span className="sr-only"> {detail}</span>

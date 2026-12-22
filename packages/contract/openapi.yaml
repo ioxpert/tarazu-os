@@ -1463,6 +1463,8 @@ components:
         gstin: { type: [string, 'null'], pattern: '^[0-9A-Z]{15}$' }
         stateCode: { type: [string, 'null'], pattern: '^[0-9]{2}$' }
         upiVpa: { type: [string, 'null'], pattern: '^[A-Za-z0-9._-]{2,256}@[A-Za-z]{2,64}$', description: 'Merchant UPI address printed on receipts and encoded in payment QR codes' }
+        address: { type: [string, 'null'], maxLength: 300, description: 'Shop address printed on receipts' }
+        phone: { type: [string, 'null'], maxLength: 20, description: 'Shop phone printed on receipts' }
     Business:
       type: object
       required: [id, name, gstMode]
@@ -1473,6 +1475,8 @@ components:
         gstin: { type: [string, 'null'] }
         stateCode: { type: [string, 'null'] }
         upiVpa: { type: [string, 'null'] }
+        address: { type: [string, 'null'] }
+        phone: { type: [string, 'null'] }
     StoreRequest:
       type: object
       required: [businessId, name]

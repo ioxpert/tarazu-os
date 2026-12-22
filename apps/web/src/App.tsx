@@ -1,5 +1,6 @@
-import { lazy, Suspense, useEffect } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import type { AccountMode } from './onboarding/OnboardingPage'
 import { requestPersistence } from './lib/storage'
 import { AppProvider, useApp } from './ui/app'
 import { Banner } from './ui/components'
@@ -27,7 +28,8 @@ const GstSummaryScreen = lazy(() => import('./ui/GstSummary'))
 const ShiftScreen = lazy(() => import('./ui/Shift'))
 const SettingsScreen = lazy(() => import('./ui/Settings'))
 const SetupScreen = lazy(() => import('./ui/Setup'))
-// Sign-up / login with a one-time code; registers this device and stores its sync config.
+const Welcome = lazy(() => import('./ui/Welcome'))
+// Sign-up / sign-in with a one-time code (registers this phone and stores its sync config) and the owner PIN.
 const OtpOnboardingPage = lazy(() => import('./onboarding/OnboardingPage'))
 const OnboardingScreen = lazy(() => import('./ui/Onboarding'))
 
@@ -38,13 +40,22 @@ function ItemDetailRoute(Detail: (p: { id: string }) => React.ReactElement) {
   }
 }
 
+/** Pairing codes stay for local development until a second counter can stay in step with the first. */
+function FirstRun() {
+  const [pairing, setPairing] = useState(false)
+  if (pairing) return <SetupScreen />
+  return <Welcome onPair={HARNESS_ENABLED ? () => setPairing(true) : undefined} />
+}
+
+const ACCOUNT_MODES: Record<string, AccountMode> = { new: 'signup', signin: 'signin', pin: 'pin' }
+
 function Routes() {
   const { t } = useTranslation()
   const app = useApp()
   const route = useRoute()
   const first = route.segments[0] ?? ''
 
-  if (app.status === 'no_config') return <SetupScreen />
+  if (app.status === 'no_config') return <FirstRun />
   if (app.status === 'starting') return <p role="status" style={{ padding: 16 }}>{t('common.loading')}</p>
   if (app.status === 'error') return <div style={{ padding: 16 }}><Banner kind="error">{t('app.startFailed')}</Banner></div>
 
@@ -80,16 +91,20 @@ function Routes() {
 export function App() {
   const { t } = useTranslation()
   const harness = HARNESS_ENABLED && window.location.hash === '#/dev/sync'
-  const otpOnboarding = window.location.hash === '#/onboarding'
+  const route = useRoute()
+  const [section, page] = route.segments
+  const account: AccountMode | undefined = section === 'onboarding' ? 'signup' : section === 'account' ? ACCOUNT_MODES[page ?? ''] : undefined
 
   useEffect(() => {
     void requestPersistence()
   }, [])
 
-  if (otpOnboarding) {
+  if (account) {
     return (
       <Suspense fallback={<p>{t('common.loading')}</p>}>
-        <OtpOnboardingPage />
+        <div className="app">
+          <OtpOnboardingPage key={account} mode={account} />
+        </div>
       </Suspense>
     )
   }

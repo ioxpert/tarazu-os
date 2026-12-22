@@ -275,4 +275,43 @@ class IdentityIT extends ApiIT {
 		String swapped = tokenA.replace(a.tenant().toString(), b.tenant().toString());
 		mvc.perform(get("/v1/identity/me").header("Authorization", "Bearer " + swapped)).andExpect(status().isUnauthorized());
 	}
+
+	@Test
+	void shopAddressAndPhoneRoundTripThroughMe() throws Exception {
+		Seed seed = seedTenant();
+		String token = registerDevice(seed, UUID.randomUUID());
+		mvc.perform(asOwner(put("/v1/identity/businesses/" + seed.business()), seed)
+				.content(body(Map.of("name", "Rao Stores", "gstMode", "non_gst", "address", "12 MG Road", "phone", "9876543210"))))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.address").value("12 MG Road"))
+				.andExpect(jsonPath("$.phone").value("9876543210"));
+		mvc.perform(get("/v1/identity/me").header("Authorization", "Bearer " + token))
+				.andExpect(jsonPath("$.business.address").value("12 MG Road"))
+				.andExpect(jsonPath("$.business.phone").value("9876543210"));
+	}
+
+	@Test
+	void regularAndCompositionNeedAGstin() throws Exception {
+		Seed seed = seedTenant();
+		for (String mode : List.of("regular", "composition")) {
+			mvc.perform(asOwner(put("/v1/identity/businesses/" + seed.business()), seed)
+					.content(body(Map.of("name", "Rao Stores", "gstMode", mode))))
+					.andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.code").value("gstin_required"));
+		}
+		mvc.perform(asOwner(put("/v1/identity/businesses/" + seed.business()), seed)
+				.content(body(Map.of("name", "Rao Stores", "gstMode", "non_gst")))).andExpect(status().isOk());
+	}
+
+	@Test
+	void aDeviceWithOwnerPinHeadersCanUpdateTheShopAndWithoutStaffCannot() throws Exception {
+		Seed seed = seedTenant();
+		setPin(seed, seed.owner(), "482915");
+		String token = registerDevice(seed, UUID.randomUUID());
+		String shop = body(Map.of("name", "Rao Stores", "gstMode", "non_gst"));
+		mvc.perform(put("/v1/identity/businesses/" + seed.business()).header("Authorization", "Bearer " + token)
+				.contentType(MediaType.APPLICATION_JSON).content(shop))
+				.andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("staff_identification_required"));
+		mvc.perform(put("/v1/identity/businesses/" + seed.business()).header("Authorization", "Bearer " + token)
+				.header("X-Staff-Id", seed.owner()).header("X-Staff-Pin", "482915")
+				.contentType(MediaType.APPLICATION_JSON).content(shop)).andExpect(status().isOk());
+	}
 }

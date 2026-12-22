@@ -15,7 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 class OrgService {
 
-	record BusinessView(UUID id, String name, String gstMode, String gstin, String stateCode, String upiVpa) {
+	record BusinessView(UUID id, String name, String gstMode, String gstin, String stateCode, String upiVpa, String address, String phone) {
 	}
 
 	record StoreView(UUID id, UUID businessId, String name) {
@@ -34,9 +34,13 @@ class OrgService {
 	}
 
 	@Transactional
-	BusinessView upsertBusiness(UUID id, String name, String gstMode, String gstin, String stateCode, String upiVpa) {
+	BusinessView upsertBusiness(UUID id, String name, String gstMode, String gstin, String stateCode, String upiVpa,
+			String address, String phone) {
 		tenantSession.bindCurrentTenant();
 		access.require(Permission.SETTINGS_MANAGE);
+		if (!"non_gst".equals(gstMode) && gstin == null) {
+			throw ApiException.unprocessable("gstin_required", "A GST registered or composition shop needs its GSTIN");
+		}
 		var tenant = TenantContext.require().value();
 		record Before(String gstMode, String upiVpa) {
 		}
@@ -44,12 +48,14 @@ class OrgService {
 				.query((rs, n) -> new Before(rs.getString("gst_mode"), rs.getString("upi_vpa"))).optional().orElse(null);
 		try {
 			jdbc.sql("""
-					INSERT INTO business (id, tenant_id, name, gst_mode, gstin, state_code, upi_vpa)
-					VALUES (:id, :tenant, :name, :mode, :gstin, :state, :upi)
+					INSERT INTO business (id, tenant_id, name, gst_mode, gstin, state_code, upi_vpa, address, phone)
+					VALUES (:id, :tenant, :name, :mode, :gstin, :state, :upi, :address, :phone)
 					ON CONFLICT (tenant_id, id) DO UPDATE SET name = EXCLUDED.name, gst_mode = EXCLUDED.gst_mode,
-					       gstin = EXCLUDED.gstin, state_code = EXCLUDED.state_code, upi_vpa = EXCLUDED.upi_vpa
+					       gstin = EXCLUDED.gstin, state_code = EXCLUDED.state_code, upi_vpa = EXCLUDED.upi_vpa,
+					       address = EXCLUDED.address, phone = EXCLUDED.phone
 					""").param("id", id).param("tenant", tenant).param("name", name).param("mode", gstMode)
-					.param("gstin", gstin).param("state", stateCode).param("upi", upiVpa).update();
+					.param("gstin", gstin).param("state", stateCode).param("upi", upiVpa)
+					.param("address", address).param("phone", phone).update();
 		}
 		catch (DataIntegrityViolationException ex) {
 			throw ApiException.conflict("id_conflict", "Business id is not available");
@@ -64,7 +70,7 @@ class OrgService {
 			audit.record(AuditLog.Entry.of("business.upi_vpa_set", "business", id, null)
 					.withDetails(Map.of("from", String.valueOf(vpaBefore), "to", String.valueOf(upiVpa))));
 		}
-		return new BusinessView(id, name, gstMode, gstin, stateCode, upiVpa);
+		return new BusinessView(id, name, gstMode, gstin, stateCode, upiVpa, address, phone);
 	}
 
 	@Transactional(readOnly = true)
@@ -104,13 +110,14 @@ class OrgService {
 
 	java.util.Optional<StoreContext> storeContext(UUID storeId) {
 		return jdbc.sql("""
-				SELECT s.name AS store_name, b.id, b.name, b.gst_mode, b.gstin, b.state_code, b.upi_vpa
+				SELECT s.name AS store_name, b.id, b.name, b.gst_mode, b.gstin, b.state_code, b.upi_vpa, b.address, b.phone
 				FROM store s JOIN business b ON b.tenant_id = s.tenant_id AND b.id = s.business_id
 				WHERE s.id = :store
 				""").param("store", storeId)
 				.query((rs, n) -> new StoreContext(rs.getString("store_name"), new BusinessView(
 						rs.getObject("id", UUID.class), rs.getString("name"), rs.getString("gst_mode"),
-						rs.getString("gstin"), rs.getString("state_code"), rs.getString("upi_vpa"))))
+						rs.getString("gstin"), rs.getString("state_code"), rs.getString("upi_vpa"),
+						rs.getString("address"), rs.getString("phone"))))
 				.optional();
 	}
 }

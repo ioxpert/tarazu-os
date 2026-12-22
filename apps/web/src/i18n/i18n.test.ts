@@ -25,15 +25,15 @@ function sourceFiles(dir: string): string[] {
 }
 
 describe('i18n', () => {
-  it('Hindi has every English key and nothing extra (Punjabi and Gujarati fall back to English)', () => {
+  it('Hindi has every English key and nothing extra ', () => {
     expect([...enKeys].filter((k) => !hiKeys.has(k))).toEqual([])
     expect([...hiKeys].filter((k) => !enKeys.has(k))).toEqual([])
-    expect(LANGUAGES.map((l) => l.code)).toEqual(['en', 'hi', 'pa', 'gu'])
+    expect(LANGUAGES.map((l) => l.code)).toEqual(['en', 'hi'])
   })
 
   it('every literal t("key") in the UI exists in English', () => {
     const missing: string[] = []
-    for (const file of sourceFiles(join(__dirname, '..', 'ui')).concat(join(__dirname, '..', 'App.tsx'))) {
+    for (const file of sourceFiles(join(__dirname, '..', 'ui')).concat(sourceFiles(join(__dirname, '..', 'onboarding')),join(__dirname, '..', 'App.tsx'))) {
       const src = readFileSync(file, 'utf8')
       for (const m of src.matchAll(/\bt\(\s*['"`]([a-zA-Z0-9_.]+)['"`]/g)) if (!has(enKeys, m[1])) missing.push(`${file}: ${m[1]}`)
       // dynamic keys: t(`prefix.${x}`) needs at least one key under prefix

@@ -44,7 +44,8 @@ class IdentityController {
 	record BusinessRequest(@NotBlank @Size(max = 200) String name,
 			@NotNull @Pattern(regexp = "regular|composition|non_gst") String gstMode,
 			@Pattern(regexp = "[0-9A-Z]{15}") String gstin, @Pattern(regexp = "[0-9]{2}") String stateCode,
-			@Pattern(regexp = "[A-Za-z0-9._-]{2,256}@[A-Za-z]{2,64}") String upiVpa) {
+			@Pattern(regexp = "[A-Za-z0-9._-]{2,256}@[A-Za-z]{2,64}") String upiVpa,
+			@Size(max = 300) String address, @Size(max = 20) String phone) {
 	}
 
 	record StoreRequest(@NotNull UUID businessId, @NotBlank @Size(max = 200) String name) {
@@ -151,7 +152,7 @@ class IdentityController {
 
 	@PutMapping("/businesses/{id}")
 	OrgService.BusinessView putBusiness(@PathVariable UUID id, @Valid @RequestBody BusinessRequest body) {
-		return org.upsertBusiness(id, body.name(), body.gstMode(), body.gstin(), body.stateCode(), body.upiVpa());
+		return org.upsertBusiness(id, body.name(), body.gstMode(), body.gstin(), body.stateCode(), body.upiVpa(), body.address(), body.phone());
 	}
 
 	@GetMapping("/stores")

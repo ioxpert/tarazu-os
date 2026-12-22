@@ -22,8 +22,8 @@
     "settings": "Settings",
     "online": "Online",
     "offline": "Offline – billing works as usual",
-    "unsent_one": "{{count}} bill waiting to back up",
-    "unsent_other": "{{count}} bills waiting to back up",
+    "unsent_one": "{{count}} entry waiting to back up",
+    "unsent_other": "{{count}} entries waiting to back up",
     "history": "History",
     "reports": "Reports"
   },
@@ -351,13 +351,13 @@
       "en+hi": "English + हिन्दी"
     },
     "autoPrint": "Print right after each bill",
-    "sync": "Backup"
+    "sync": "Backup",
+    "billing": "Billing"
   },
   "setup": {
     "title": "Connect this device",
     "explain": "Type the pairing code the owner made for this counter (like ABCD-EFGH). After this, billing works without internet.",
     "token": "Pairing code",
-    "server": "Server",
     "connect": "Connect",
     "failed": "Could not connect. Check the code and the internet, then try again.",
     "codeInvalid": "That code is wrong or has expired. Ask the owner for a new one.",
@@ -647,5 +647,120 @@
     },
     "restoreLater": "Restoring a backup into a running device is not available yet. Keep the file safe.",
     "excel": "Download Excel"
+  },
+  "shop": {
+    "name": "Shop name",
+    "gstMode": "GST type",
+    "gstin": "GSTIN",
+    "badGstin": "Enter the 15-character GSTIN.",
+    "stateCode": "State code",
+    "badState": "The state code is two digits.",
+    "needName": "Enter the shop name.",
+    "owner": "Owner",
+    "ownerPin": "Owner PIN",
+    "setPin": "Set owner PIN",
+    "save": "Save shop details",
+    "saved": "Shop details saved.",
+    "offline": "Connect to the internet to save shop details.",
+    "failed": "Could not save. Please try again.",
+    "wrongPin": "That owner PIN is not right.",
+    "locked": "Too many wrong PINs. Try again later.",
+    "noPin": "No owner PIN is set yet."
+  },
+  "sync": {
+    "label": {
+      "saved_on_device": "Saved on this device",
+      "backed_up": "Backed up",
+      "action_required": "Action required"
+    },
+    "revoked": "This device was revoked by the owner. Sales stay saved here but are no longer sent.",
+    "invalidToken": "This device is not signed in to the server any more. Ask the owner to register it again.",
+    "authRequired": "This device is not signed in to the server. Ask the owner to register it again.",
+    "authOther": "The server refused this device ({{code}}).",
+    "uploadRefused": "The server refused an upload ({{code}}): {{detail}}",
+    "storage": "Browser storage is not protected. Install the app to keep unsent sales safe.",
+    "neverSynced": "This device has not synced with the server yet.",
+    "offline": "Offline. Everything is saved on this device and will be sent when the connection returns.",
+    "allSent": "Everything on this device has reached the server.",
+    "issues_one": "{{count}} entry needs your attention (rejected or flagged by the server).",
+    "issues_other": "{{count}} entries need your attention (rejected or flagged by the server).",
+    "pending_one": "{{count}} entry is waiting to be sent.",
+    "pending_other": "{{count}} entries are waiting to be sent.",
+    "badge_one": "{{count}} entry unsent",
+    "badge_other": "{{count}} entries unsent"
+  },
+  "account": {
+    "newShopTitle": "New shop",
+    "signInTitle": "Sign in to your shop",
+    "pinTitle": "Owner PIN",
+    "yourName": "Your name",
+    "shopName": "Shop or business name",
+    "email": "Email",
+    "emailOptional": "Email (optional if you give a phone)",
+    "phone": "Phone",
+    "phoneOptional": "Phone (optional if you give an email)",
+    "sendCode_one": "Send code",
+    "sendCode_other": "Send codes",
+    "enterCodes_one": "Enter the 6-digit code we sent.",
+    "enterCodes_other": "Enter the 6-digit code we sent to each.",
+    "codeSentTo": "Code sent to {{contact}}",
+    "confirm": {
+      "email": "Confirm email",
+      "phone": "Confirm phone"
+    },
+    "confirmed": {
+      "email": "Email confirmed.",
+      "phone": "Phone confirmed."
+    },
+    "codeSentAgain": "A new code was sent.",
+    "sendAgainIn": "Send again in {{seconds}}s",
+    "sendNew": "Send a new code",
+    "signInWith": "Sign in with",
+    "code": "6-digit code",
+    "signIn": "Sign in",
+    "haveShop": "I already have a shop",
+    "noShop": "I am setting up a new shop",
+    "settingUp": "Setting up this phone…",
+    "store": "Store for this phone",
+    "chooseStore": "Choose a store",
+    "tryAgain": "Try again",
+    "oldDataNotice": "Old items and bills are not downloaded to this phone yet. It starts with an empty shelf.",
+    "wrongShop": "That account belongs to a different shop than this phone.",
+    "ownerOnly": "Only the owner can set the owner PIN.",
+    "pin": {
+      "title": "Set your owner PIN",
+      "explain": "You need it for discounts, cancelled bills and shop settings.",
+      "label": "Owner PIN (6 to 8 digits)",
+      "again": "Enter the PIN again",
+      "save": "Save PIN",
+      "skip": "Skip for now",
+      "format": "The PIN must be 6 to 8 digits.",
+      "mismatch": "The two PINs do not match."
+    },
+    "error": {
+      "offline": "Could not reach the server. Check your connection and try again.",
+      "invalid_code": "That code is not right. Check it and try again.",
+      "code_expired": "That code has expired. Ask for a new one.",
+      "too_many_attempts": "Too many wrong codes. Ask for a new one.",
+      "resend_too_soon": "Please wait a moment before asking for another code.",
+      "too_many_requests": "Too many codes requested for this contact. Try again later.",
+      "contact_in_use": "That email or phone already has an account. Sign in instead.",
+      "contact_required": "Please enter the email or phone number this server needs.",
+      "contact_needed": "Enter an email, a phone number, or both.",
+      "invalid_contact": "That email or phone number does not look right.",
+      "not_configured": "Sign-in is not configured on this server.",
+      "delivery_failed": "We could not send the code. Try again shortly.",
+      "signup_expired": "This sign-up has expired. Please start again.",
+      "session_expired": "Your session has expired. Please sign in again.",
+      "ask_owner": "Ask the owner or a manager to set up this phone.",
+      "generic": "Something went wrong. Please try again."
+    }
+  },
+  "welcome": {
+    "title": "Welcome to Tarazu",
+    "explain": "Bills, stock and khata for your shop. Works without internet.",
+    "newShop": "New shop",
+    "signIn": "Sign in",
+    "pair": "Join with a pairing code"
   }
 }

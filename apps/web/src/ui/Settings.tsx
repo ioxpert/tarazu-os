@@ -1,22 +1,19 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { savePolicy } from '../billing/policy'
-import { VPA_PATTERN } from '../billing/settings'
 import { LANGUAGES, setLanguage, storedLanguage, type LanguageCode } from '../i18n'
 import { SyncStatusBadge } from '../sync/SyncStatusBadge'
 import { useApp } from './app'
 import { Banner, Button, Header, Screen } from './components'
 import { DataSettings } from './DataSettings'
 import { PairCounter } from './PairCounter'
+import { ShopSettings } from './ShopSettings'
 import { connectPrinter, DEFAULT_PRINTER, loadPrinterSettings, savePrinterSettings, type PrinterSettings } from './printing'
 
 export default function SettingsScreen() {
   const { t } = useTranslation()
   const app = useApp()
   const [lang, setLang] = useState<LanguageCode>(storedLanguage())
-  const [vpa, setVpa] = useState(app.profile.upiVpa ?? '')
-  const [address, setAddress] = useState(app.profile.address ?? '')
-  const [phone, setPhone] = useState(app.profile.phone ?? '')
   const [rounding, setRounding] = useState(app.profile.rounding)
   const [maxDiscount, setMaxDiscount] = useState(String(app.policy.maxCashierDiscountBp / 100))
   const [printer, setPrinter] = useState<PrinterSettings>(DEFAULT_PRINTER)
@@ -28,11 +25,8 @@ export default function SettingsScreen() {
     void import('../print/transports').then((m) => setKinds(m.availableTransports()))
   }, [app.db])
 
-  const vpaOk = vpa === '' || VPA_PATTERN.test(vpa)
-
-  const saveBusiness = async () => {
-    if (!vpaOk) return setMsg({ kind: 'error', text: t('settings.badVpa') })
-    await app.setProfile({ ...app.profile, upiVpa: vpa || null, address: address || null, phone: phone || null, rounding })
+  const saveBilling = async () => {
+    await app.setProfile({ ...app.profile, rounding })
     if (app.db) {
       const bp = Math.min(10000, Math.max(0, Math.round(Number(maxDiscount) * 100) || 0))
       const next = { ...app.policy, maxCashierDiscountBp: bp }
@@ -73,20 +67,15 @@ export default function SettingsScreen() {
           </div>
         </section>
 
+        <ShopSettings key={app.profile.businessId ?? 'new'} />
+
         <section className="field">
-          <span className="label">{t('settings.business')}</span>
-          <div className="row"><span className="row-main">{app.profile.businessName || t('settings.notSet')}</span><span className="badge">{t(`settings.gst.${app.profile.gstMode}`)}</span></div>
-          <label htmlFor="s-vpa">{t('settings.upiId')}</label>
-          <input id="s-vpa" className="input" value={vpa} onChange={(e) => setVpa(e.target.value.trim())} placeholder="shopname@bank" aria-invalid={!vpaOk} data-testid="set-vpa" />
-          <label htmlFor="s-addr">{t('settings.address')}</label>
-          <input id="s-addr" className="input" value={address} onChange={(e) => setAddress(e.target.value)} />
-          <label htmlFor="s-phone">{t('settings.phone')}</label>
-          <input id="s-phone" className="input" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} />
+          <span className="label">{t('settings.billing')}</span>
           <label className="row"><input type="checkbox" style={{ width: 24, height: 24 }} checked={rounding === 'nearest_rupee'} onChange={(e) => setRounding(e.target.checked ? 'nearest_rupee' : 'none')} />{t('settings.roundOff')}</label>
           <label htmlFor="s-disc">{t('settings.maxDiscount')}</label>
           <input id="s-disc" className="input num" inputMode="decimal" value={maxDiscount} onChange={(e) => setMaxDiscount(e.target.value)} data-testid="set-max-discount" />
           <span className="hint">{t('settings.maxDiscountHint')}</span>
-          <Button variant="primary" onClick={() => void saveBusiness()} data-testid="save-settings">{t('common.save')}</Button>
+          <Button variant="primary" onClick={() => void saveBilling()} data-testid="save-settings">{t('common.save')}</Button>
         </section>
 
         <section className="field">

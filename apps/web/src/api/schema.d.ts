@@ -1062,6 +1062,10 @@ export interface components {
             stateCode?: string | null;
             /** @description Merchant UPI address printed on receipts and encoded in payment QR codes */
             upiVpa?: string | null;
+            /** @description Shop address printed on receipts */
+            address?: string | null;
+            /** @description Shop phone printed on receipts */
+            phone?: string | null;
         };
         Business: {
             /** Format: uuid */
@@ -1071,6 +1075,8 @@ export interface components {
             gstin?: string | null;
             stateCode?: string | null;
             upiVpa?: string | null;
+            address?: string | null;
+            phone?: string | null;
         };
         StoreRequest: {
             /** Format: uuid */

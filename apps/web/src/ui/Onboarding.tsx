@@ -26,8 +26,9 @@ export default function OnboardingScreen() {
         setProgress,
       )
       void app.rt.refresh()
+      // No navigation: this screen only shows on Home. Home can appear while items still load, and the
+      // shopkeeper may already be billing by the time this finishes.
       await app.reload()
-      navigate('/')
     } catch {
       setError(true)
       setProgress(null)

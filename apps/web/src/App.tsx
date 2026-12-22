@@ -89,7 +89,7 @@ export function App() {
   if (otpOnboarding) {
     return (
       <Suspense fallback={<p>{t('common.loading')}</p>}>
-        <OtpOnboardingPage />
+        <OtpOnboardingPage mode="signup" />
       </Suspense>
     )
   }

@@ -76,39 +76,34 @@ export function authApi(base: string = DEFAULT_API_BASE, fetchImpl?: typeof fetc
         token,
         body: { storeId, label },
       }),
+    setPin: (token: string, userId: string, pin: string, reason: string) =>
+      call<void>(base, 'PUT', `/v1/identity/users/${userId}/pin`, { ...f, token, body: { pin, reason } }),
   }
 }
 
-/** Plain-English message for a problem code. */
-export function messageFor(p: unknown): string {
-  if (!(p instanceof ApiProblem)) return 'Could not reach the server. Check your connection and try again.'
-  switch (p.code) {
-    case 'invalid_code':
-      return 'That code is not right. Check it and try again.'
-    case 'code_expired':
-      return 'That code has expired. Ask for a new one.'
-    case 'too_many_attempts':
-      return 'Too many wrong codes. Ask for a new one.'
-    case 'resend_too_soon':
-      return 'Please wait a moment before asking for another code.'
-    case 'too_many_requests':
-      return 'Too many codes requested for this contact. Try again later.'
-    case 'contact_in_use':
-      return 'That email or phone already has an account. Sign in instead.'
-    case 'contact_required':
-      return 'Please enter the email or phone number this server needs.'
-    case 'invalid_contact':
-      return 'That email or phone number does not look right.'
-    case 'otp_not_configured':
-    case 'otp_channel_unavailable':
-      return 'Sign-in is not configured on this server.'
-    case 'otp_delivery_failed':
-      return 'We could not send the code. Try again shortly.'
-    case 'signup_closed':
-    case 'signup_not_found':
-    case 'token_invalid':
-      return 'This sign-up has expired. Please start again.'
-    default:
-      return p.detail || 'Something went wrong. Please try again.'
-  }
+/** Server codes with their own words, and the codes that share them. */
+const ERROR_KEYS: Record<string, string> = {
+  invalid_code: 'invalid_code',
+  code_expired: 'code_expired',
+  too_many_attempts: 'too_many_attempts',
+  resend_too_soon: 'resend_too_soon',
+  too_many_requests: 'too_many_requests',
+  contact_in_use: 'contact_in_use',
+  contact_required: 'contact_required',
+  invalid_contact: 'invalid_contact',
+  otp_not_configured: 'not_configured',
+  otp_channel_unavailable: 'not_configured',
+  otp_delivery_failed: 'delivery_failed',
+  signup_closed: 'signup_expired',
+  signup_not_found: 'signup_expired',
+  token_invalid: 'signup_expired',
+  session_expired: 'session_expired',
+  invalid_token: 'session_expired',
+  permission_denied: 'ask_owner',
+}
+
+/** The translation key for a failure; anything that never reached the server is "offline". */
+export function messageKeyFor(p: unknown): string {
+  if (!(p instanceof ApiProblem)) return 'account.error.offline'
+  return `account.error.${ERROR_KEYS[p.code] ?? 'generic'}`
 }

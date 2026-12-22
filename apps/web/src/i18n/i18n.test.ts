@@ -33,7 +33,7 @@ describe('i18n', () => {
 
   it('every literal t("key") in the UI exists in English', () => {
     const missing: string[] = []
-    for (const file of sourceFiles(join(__dirname, '..', 'ui')).concat(join(__dirname, '..', 'App.tsx'))) {
+    for (const file of sourceFiles(join(__dirname, '..', 'ui')).concat(sourceFiles(join(__dirname, '..', 'onboarding')),join(__dirname, '..', 'App.tsx'))) {
       const src = readFileSync(file, 'utf8')
       for (const m of src.matchAll(/\bt\(\s*['"`]([a-zA-Z0-9_.]+)['"`]/g)) if (!has(enKeys, m[1])) missing.push(`${file}: ${m[1]}`)
       // dynamic keys: t(`prefix.${x}`) needs at least one key under prefix

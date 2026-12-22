@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ApiProblem, authApi, messageFor, type Channel, type OtpConfig, type Session } from '../auth/api'
+import { useTranslation } from 'react-i18next'
+import { ApiProblem, authApi, messageKeyFor, type Channel, type OtpConfig, type Session } from '../auth/api'
 import { clearSession, loadSession, saveSession } from '../auth/session'
-import { saveSyncConfig } from '../sync/config'
+import { loadSyncConfig, saveSyncConfig } from '../sync/config'
 import { uuidv7 } from '../sync/uuid7'
+import { Banner, Button, Screen } from '../ui/components'
+import { PinStep } from './PinStep'
 
-const LABEL: Record<Channel, string> = { email: 'Email', phone: 'Phone' }
-
-type Step = 'loading' | 'details' | 'codes' | 'signin-contact' | 'signin-code' | 'done'
+export type AccountMode = 'signup' | 'signin' | 'pin'
+type Step = 'details' | 'codes' | 'contact' | 'code' | 'device' | 'pin'
 
 function useCountdown(until: number | null) {
   const [now, setNow] = useState(() => Date.now())
@@ -19,25 +21,43 @@ function useCountdown(until: number | null) {
 }
 
 function ResendButton({ resendAfter, onResend }: { resendAfter: number | null; onResend: () => void }) {
+  const { t } = useTranslation()
   const left = useCountdown(resendAfter)
   return (
-    <button type="button" onClick={onResend} disabled={left > 0}>
-      {left > 0 ? `Send again in ${left}s` : 'Send a new code'}
-    </button>
+    <Button onClick={onResend} disabled={left > 0}>
+      {left > 0 ? t('account.sendAgainIn', { seconds: left }) : t('account.sendNew')}
+    </Button>
   )
 }
 
 export interface OnboardingPageProps {
+  mode: AccountMode
   apiBase?: string
   fetchImpl?: typeof fetch
+  /** Leave the account screens. The default reloads, so the app starts with the config just saved. */
+  onDone?: () => void
 }
 
-export default function OnboardingPage({ apiBase = '/api', fetchImpl }: OnboardingPageProps) {
+function reloadHome() {
+  window.location.hash = '#/'
+  window.location.reload()
+}
+
+export default function OnboardingPage({ mode, apiBase = '/api', fetchImpl, onDone = reloadHome }: OnboardingPageProps) {
+  const { t } = useTranslation()
   const api = useMemo(() => authApi(apiBase, fetchImpl), [apiBase, fetchImpl])
+  // read once: saving the config on this screen must not count as "was already set up"
+  const [linked] = useState(() => loadSyncConfig())
+  const alreadySetUp = mode !== 'pin' && linked !== null
+  // Changing the PIN always takes a fresh code: a session left on a counter phone must not be enough.
+  const [session, setSession] = useState<Session | null>(() => {
+    if (mode !== 'pin' && linked === null) return loadSession()
+    clearSession()
+    return null
+  })
+  const [step, setStep] = useState<Step>(() => (session ? 'device' : mode === 'signup' ? 'details' : 'contact'))
   const [config, setConfig] = useState<OtpConfig | null>(null)
-  const [session, setSession] = useState<Session | null>(() => loadSession())
-  const [tab, setTab] = useState<'signup' | 'signin'>('signup')
-  const [step, setStep] = useState<Step>(() => (loadSession() ? 'done' : 'loading'))
+  const [attempt, setAttempt] = useState(0)
   const [error, setError] = useState<string | null>(null)
   const [info, setInfo] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -59,55 +79,130 @@ export default function OnboardingPage({ apiBase = '/api', fetchImpl }: Onboardi
   const [loginCode, setLoginCode] = useState('')
   const [loginResendAt, setLoginResendAt] = useState<number | null>(null)
 
-  const [deviceMsg, setDeviceMsg] = useState<string | null>(null)
-  const [storeId, setStoreId] = useState<string | null>(null)
   const [stores, setStores] = useState<{ id: string; name: string }[]>([])
-  const [storesNote, setStoresNote] = useState<string | null>(null)
   const codeRef = useRef<HTMLInputElement>(null)
+  const registering = useRef(false)
 
   useEffect(() => {
+    if (alreadySetUp) window.location.hash = '#/'
+  }, [alreadySetUp])
+
+  useEffect(() => {
+    let live = true
     api
       .config()
       .then((c) => {
+        if (!live) return
         setConfig(c)
         setLoginChannel(c.channels.includes('email') ? 'email' : 'phone')
-        setStep((s) => (s === 'loading' ? 'details' : s))
+        setError(c.enabled ? null : 'account.error.not_configured')
       })
-      .catch((e) => {
-        setError(messageFor(e))
-        setStep((s) => (s === 'loading' ? 'details' : s))
-      })
-  }, [api])
+      .catch((e) => live && setError(messageKeyFor(e)))
+    return () => {
+      live = false
+    }
+  }, [api, attempt])
 
   useEffect(() => {
-    if (step === 'codes' || step === 'signin-code') codeRef.current?.focus()
+    if (step === 'codes' || step === 'code') codeRef.current?.focus()
   }, [step])
 
   const showEmail = !!config && config.channels.includes('email')
   const showPhone = !!config && config.channels.includes('phone')
   const required = new Set(config?.signupRequires ?? [])
-  const mode = config?.mode
 
-  const run = useCallback(async (work: () => Promise<void>) => {
-    setBusy(true)
-    setError(null)
-    setInfo(null)
-    try {
-      await work()
-    } catch (e) {
-      setError(messageFor(e))
-      if (e instanceof ApiProblem && (e.code === 'signup_closed' || e.code === 'signup_not_found' || e.code === 'token_invalid')) {
-        setStep('details')
+  const run = useCallback(
+    async (work: () => Promise<void>) => {
+      setBusy(true)
+      setError(null)
+      setInfo(null)
+      try {
+        await work()
+      } catch (e) {
+        const key = messageKeyFor(e)
+        setError(key)
+        if (key === 'account.error.signup_expired') setStep('details')
+        if (key === 'account.error.session_expired') {
+          clearSession()
+          setSession(null)
+          setStep('contact')
+        }
+      } finally {
+        setBusy(false)
       }
-    } finally {
-      setBusy(false)
+    },
+    [],
+  )
+
+  /** End the owner's session: after setup only this phone's device token stays. */
+  const endSession = useCallback(
+    async (s: Session) => {
+      clearSession()
+      try {
+        await api.logout(s.token)
+      } catch {
+        // offline: the session expires by itself
+      }
+    },
+    [api],
+  )
+
+  const register = useCallback(
+    (s: Session, storeId: string | null) => {
+      if (registering.current) return
+      registering.current = true
+      void run(async () => {
+        let store = storeId
+        if (!store) {
+          const list = await api.listStores(s.token)
+          setStores(list)
+          if (list.length !== 1) return
+          store = list[0].id
+        }
+        const deviceId = uuidv7()
+        const reg = await api.registerDevice(s.token, deviceId, store, 'This device')
+        if (!reg.token) throw new ApiProblem(0, 'no_token', 'no device token')
+        saveSyncConfig({ apiBase, deviceToken: reg.token, deviceId, storeId: store, tenantId: s.tenantId, actorUserId: s.userId })
+        setStep('pin')
+      }).finally(() => {
+        registering.current = false
+      })
+    },
+    [api, apiBase, run],
+  )
+
+  // a sign-up or sign-in that was interrupted resumes here
+  const resumed = useRef(false)
+  useEffect(() => {
+    if (resumed.current || step !== 'device' || !session) return
+    resumed.current = true
+    register(session, null)
+  }, [step, session, register])
+
+  const signedIn = async (s: Session, storeId: string | null) => {
+    if (mode === 'pin') {
+      const refusal = linked && s.tenantId !== linked.tenantId ? 'account.wrongShop' : !s.roles.includes('owner') ? 'account.ownerOnly' : null
+      if (refusal) {
+        await endSession(s)
+        setError(refusal)
+        setStep('contact')
+        return
+      }
+      setSession(s)
+      setStep('pin')
+      return
     }
-  }, [])
+    saveSession(s)
+    setSession(s)
+    setStep('device')
+    resumed.current = true
+    register(s, storeId)
+  }
 
   const startSignup = (ev: React.FormEvent) => {
     ev.preventDefault()
-    if (mode === 'either' && !email.trim() && !phone.trim()) {
-      setError('Enter an email, a phone number, or both.')
+    if (config?.mode === 'either' && !email.trim() && !phone.trim()) {
+      setError('account.error.contact_needed')
       return
     }
     void run(async () => {
@@ -128,15 +223,12 @@ export default function OnboardingPage({ apiBase = '/api', fetchImpl }: Onboardi
 
   const verify = (channel: Channel) => {
     void run(async () => {
-      const progress = await api.verifySignup(signupToken, channel, codes[channel] ?? '')
-      if (progress.status === 'completed' && progress.session) {
-        saveSession(progress.session)
-        setSession(progress.session)
-        setStoreId(progress.storeId ?? null)
-        setStep('done')
+      const out = await api.verifySignup(signupToken, channel, codes[channel] ?? '')
+      if (out.status === 'completed' && out.session) {
+        await signedIn(out.session, out.storeId ?? null)
       } else {
-        setPending(progress.remainingChannels)
-        setInfo(`${LABEL[channel]} confirmed.`)
+        setPending(out.remainingChannels as Channel[])
+        setInfo(`account.confirmed.${channel}`)
       }
     })
   }
@@ -145,282 +237,158 @@ export default function OnboardingPage({ apiBase = '/api', fetchImpl }: Onboardi
     void run(async () => {
       await api.resendSignup(signupToken, channel)
       setResendAt((r) => ({ ...r, [channel]: Date.now() + (config?.resendSeconds ?? 60) * 1000 }))
-      setInfo(`A new code was sent to your ${channel}.`)
+      setInfo('account.codeSentAgain')
     })
+  }
+
+  const sendLoginCode = async () => {
+    const started = await api.startLogin(loginChannel, loginContact)
+    setLoginToken(started.challengeToken)
+    setLoginResendAt(Date.parse(started.resendAfter))
   }
 
   const startLogin = (ev: React.FormEvent) => {
     ev.preventDefault()
     void run(async () => {
-      const started = await api.startLogin(loginChannel, loginContact)
-      setLoginToken(started.challengeToken)
-      setLoginResendAt(Date.parse(started.resendAfter))
+      await sendLoginCode()
       setLoginCode('')
-      setStep('signin-code')
+      setStep('code')
     })
   }
 
   const finishLogin = (ev: React.FormEvent) => {
     ev.preventDefault()
-    void run(async () => {
-      const s = await api.verifyLogin(loginToken, loginCode)
-      saveSession(s)
-      setSession(s)
-      setStep('done')
+    void run(async () => signedIn(await api.verifyLogin(loginToken, loginCode), null))
+  }
+
+  const finishPin = async () => {
+    if (session) await endSession(session)
+    onDone()
+  }
+
+  const savePin = (pin: string) =>
+    run(async () => {
+      if (!session) return
+      await api.setPin(session.token, session.userId, pin, 'Owner PIN set by the owner')
+      await finishPin()
     })
-  }
 
-  const setUpDevice = () => {
-    if (!session) return
-    void run(async () => {
-      const store = storeId
-      if (!store) throw new ApiProblem(0, 'no_store', 'Open the sign-up on the device that created the account to set it up.')
-      const deviceId = uuidv7()
-      const reg = await api.registerDevice(session.token, deviceId, store, 'This device')
-      if (!reg.token) throw new ApiProblem(0, 'no_token', 'The server did not return a device token.')
-      saveSyncConfig({ apiBase, deviceToken: reg.token, deviceId, storeId: store, tenantId: session.tenantId, actorUserId: session.userId })
-      setDeviceMsg('This device is set up. It will start saving and backing up your sales.')
-    })
-  }
+  if (alreadySetUp) return null
 
-  const signOut = () => {
-    const token = session?.token
-    void run(async () => {
-      try {
-        if (token) await api.logout(token)
-      } finally {
-        clearSession()
-        setSession(null)
-        setTab('signup')
-        setStep('details')
-        setDeviceMsg(null)
-      }
-    })
-  }
-
-  // After a plain sign-in we do not know the store yet: ask the server (owners and managers may list stores).
-  useEffect(() => {
-    if (step !== 'done' || !session || storeId) return
-    let live = true
-    api
-      .listStores(session.token)
-      .then((list) => {
-        if (!live) return
-        setStores(list)
-        if (list.length === 1) setStoreId(list[0].id)
-        if (list.length === 0) setStoresNote('No store exists yet.')
-      })
-      .catch((e: unknown) => {
-        if (!live) return
-        setStoresNote(e instanceof ApiProblem && e.status === 403 ? 'Ask the owner or a manager to set up this device.' : messageFor(e))
-      })
-    return () => {
-      live = false
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [step, session, storeId])
-
-  // a stored session may expire while the page is open
-  useEffect(() => {
-    if (!session) return
-    const ms = Date.parse(session.expiresAt) - Date.now()
-    const t = setTimeout(() => {
-      clearSession()
-      setSession(null)
-      setTab('signin')
-      setStep('signin-contact')
-      setError('Your session has expired. Please sign in again.')
-    }, Math.min(Math.max(ms, 0), 2 ** 31 - 1))
-    return () => clearTimeout(t)
-  }, [session])
-
-  if (step === 'loading') return <main className="shell"><p>Loading…</p></main>
-
-  if (config && !config.enabled && !session) {
-    return (
-      <main className="shell">
-        <h1>Sign in</h1>
-        <p role="alert">Sign-in is not configured on this server.</p>
-      </main>
-    )
-  }
-
-  if (step === 'done' && session) {
-    return (
-      <main className="shell">
-        <h1>You are signed in</h1>
-        <p>
-          Account <code>{session.tenantId}</code> · {session.roles.join(', ')}
-        </p>
-        {!storeId && stores.length > 1 && !deviceMsg && (
-          <p>
-            <label>
-              Store for this device{' '}
-              <select defaultValue="" onChange={(e) => setStoreId(e.target.value || null)}>
-                <option value="">Choose a store</option>
-                {stores.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </p>
-        )}
-        {!storeId && storesNote && !deviceMsg && <p role="status">{storesNote}</p>}
-        {storeId && !deviceMsg && (
-          <p>
-            <button type="button" onClick={setUpDevice} disabled={busy}>
-              Set up this device
-            </button>
-          </p>
-        )}
-        {deviceMsg && <p role="status">{deviceMsg}</p>}
-        <p role="alert" aria-live="assertive">{error}</p>
-        <button type="button" onClick={signOut} disabled={busy}>
-          Sign out
-        </button>
-      </main>
-    )
-  }
+  const title = mode === 'pin' ? 'account.pinTitle' : mode === 'signin' ? 'account.signInTitle' : 'account.newShopTitle'
+  const digits = (value: string) => value.replace(/\D/g, '').slice(0, 6)
 
   return (
-    <main className="shell">
-      <h1>{tab === 'signup' ? 'Create your account' : 'Sign in'}</h1>
-      <div role="tablist" aria-label="Account">
-        <button role="tab" type="button" aria-selected={tab === 'signup'} onClick={() => { setTab('signup'); setStep('details'); setError(null) }}>
-          Create account
-        </button>{' '}
-        <button role="tab" type="button" aria-selected={tab === 'signin'} onClick={() => { setTab('signin'); setStep('signin-contact'); setError(null) }}>
-          Sign in
-        </button>
-      </div>
+    <Screen testId="account-screen">
+      <div className="screen-body">
+        <h1>{t(title)}</h1>
+        {mode === 'signin' && <Banner kind="info">{t('account.oldDataNotice')}</Banner>}
 
-      {tab === 'signup' && step === 'details' && (
-        <form onSubmit={startSignup}>
-          <p>
-            <label>
-              Your name
-              <input value={ownerName} onChange={(e) => setOwnerName(e.target.value)} required autoComplete="name" />
-            </label>
-          </p>
-          <p>
-            <label>
-              Shop or business name
-              <input value={businessName} onChange={(e) => setBusinessName(e.target.value)} required autoComplete="organization" />
-            </label>
-          </p>
-          {showEmail && (
-            <p>
-              <label>
-                Email{required.has('email') ? '' : mode === 'either' ? ' (optional if you give a phone)' : ''}
-                <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required={required.has('email')} autoComplete="email" />
-              </label>
-            </p>
-          )}
-          {showPhone && (
-            <p>
-              <label>
-                Phone{required.has('phone') ? '' : mode === 'either' ? ' (optional if you give an email)' : ''}
-                <input type="tel" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} required={required.has('phone')} autoComplete="tel" />
-              </label>
-            </p>
-          )}
-          <button type="submit" disabled={busy}>Send code{showEmail && showPhone && mode !== 'either' ? 's' : ''}</button>
-        </form>
-      )}
+        {!config && error && <Button variant="primary" onClick={() => { setError(null); setAttempt((n) => n + 1) }}>{t('account.tryAgain')}</Button>}
 
-      {tab === 'signup' && step === 'codes' && (
-        <section>
-          <p>Enter the 6-digit code we sent{pending.length > 1 ? ' to each' : ''}.</p>
-          {pending.map((ch, i) => (
-            <form key={ch} onSubmit={(e) => { e.preventDefault(); verify(ch) }}>
-              <p>
-                <label>
-                  Code sent to {sentTo[ch]} ({ch})
-                  <input
-                    ref={i === 0 ? codeRef : undefined}
-                    value={codes[ch] ?? ''}
-                    onChange={(e) => setCodes((c) => ({ ...c, [ch]: e.target.value.replace(/\D/g, '').slice(0, 6) }))}
-                    inputMode="numeric"
-                    autoComplete="one-time-code"
-                    maxLength={6}
-                    pattern="[0-9]{6}"
-                    required
-                  />
-                </label>{' '}
-                <button type="submit" disabled={busy || (codes[ch] ?? '').length !== 6}>Confirm {ch}</button>{' '}
+        {step === 'details' && config && (
+          <form className="field" onSubmit={startSignup}>
+            <label htmlFor="ac-owner">{t('account.yourName')}</label>
+            <input id="ac-owner" className="input" value={ownerName} onChange={(e) => setOwnerName(e.target.value)} required autoComplete="name" />
+            <label htmlFor="ac-shop">{t('account.shopName')}</label>
+            <input id="ac-shop" className="input" value={businessName} onChange={(e) => setBusinessName(e.target.value)} required autoComplete="organization" />
+            {showEmail && (
+              <>
+                <label htmlFor="ac-email">{t(!required.has('email') && config.mode === 'either' ? 'account.emailOptional' : 'account.email')}</label>
+                <input id="ac-email" className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required={required.has('email')} autoComplete="email" />
+              </>
+            )}
+            {showPhone && (
+              <>
+                <label htmlFor="ac-phone">{t(!required.has('phone') && config.mode === 'either' ? 'account.phoneOptional' : 'account.phone')}</label>
+                <input id="ac-phone" className="input" type="tel" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} required={required.has('phone')} autoComplete="tel" />
+              </>
+            )}
+            <Button variant="primary" type="submit" disabled={busy}>{t('account.sendCode', { count: showEmail && showPhone && config.mode !== 'either' ? 2 : 1 })}</Button>
+          </form>
+        )}
+
+        {step === 'codes' && (
+          <section className="field">
+            <p>{t('account.enterCodes', { count: pending.length })}</p>
+            {pending.map((ch, i) => (
+              <form key={ch} className="field" onSubmit={(e) => { e.preventDefault(); verify(ch) }}>
+                <label htmlFor={`ac-code-${ch}`}>{t('account.codeSentTo', { contact: sentTo[ch] })}</label>
+                <input
+                  id={`ac-code-${ch}`}
+                  className="input num"
+                  ref={i === 0 ? codeRef : undefined}
+                  value={codes[ch] ?? ''}
+                  onChange={(e) => setCodes((c) => ({ ...c, [ch]: digits(e.target.value) }))}
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  maxLength={6}
+                  required
+                />
+                <Button variant="primary" type="submit" disabled={busy || (codes[ch] ?? '').length !== 6}>{t(`account.confirm.${ch}`)}</Button>
                 <ResendButton resendAfter={resendAt[ch] ?? null} onResend={() => resend(ch)} />
-              </p>
-            </form>
-          ))}
-          <p>{pending.length} left to confirm.</p>
-        </section>
-      )}
+              </form>
+            ))}
+          </section>
+        )}
 
-      {tab === 'signin' && step === 'signin-contact' && config && (
-        <form onSubmit={startLogin}>
-          {config.channels.length > 1 && (
-            <p>
-              <label>
-                Sign in with
-                <select value={loginChannel} onChange={(e) => setLoginChannel(e.target.value as Channel)}>
-                  {config.channels.map((c) => (
-                    <option key={c} value={c}>{LABEL[c]}</option>
-                  ))}
+        {step === 'contact' && config && (
+          <form className="field" onSubmit={startLogin}>
+            {config.channels.length > 1 && (
+              <>
+                <label htmlFor="ac-channel">{t('account.signInWith')}</label>
+                <select id="ac-channel" className="input" value={loginChannel} onChange={(e) => setLoginChannel(e.target.value as Channel)}>
+                  {config.channels.map((c) => <option key={c} value={c}>{t(`account.${c}`)}</option>)}
                 </select>
-              </label>
-            </p>
-          )}
-          <p>
-            <label>
-              {LABEL[loginChannel]}
-              <input
-                type={loginChannel === 'email' ? 'email' : 'tel'}
-                value={loginContact}
-                onChange={(e) => setLoginContact(e.target.value)}
-                required
-                autoComplete={loginChannel === 'email' ? 'email' : 'tel'}
-              />
-            </label>
-          </p>
-          <button type="submit" disabled={busy}>Send code</button>
-        </form>
-      )}
+              </>
+            )}
+            <label htmlFor="ac-contact">{t(`account.${loginChannel}`)}</label>
+            <input
+              id="ac-contact"
+              className="input"
+              type={loginChannel === 'email' ? 'email' : 'tel'}
+              value={loginContact}
+              onChange={(e) => setLoginContact(e.target.value)}
+              required
+              autoComplete={loginChannel === 'email' ? 'email' : 'tel'}
+            />
+            <Button variant="primary" type="submit" disabled={busy}>{t('account.sendCode', { count: 1 })}</Button>
+          </form>
+        )}
 
-      {tab === 'signin' && step === 'signin-code' && (
-        <form onSubmit={finishLogin}>
-          <p>
-            <label>
-              6-digit code
-              <input
-                ref={codeRef}
-                value={loginCode}
-                onChange={(e) => setLoginCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                maxLength={6}
-                required
-              />
-            </label>
-          </p>
-          <button type="submit" disabled={busy || loginCode.length !== 6}>Sign in</button>{' '}
-          <ResendButton
-            resendAfter={loginResendAt}
-            onResend={() =>
-              void run(async () => {
-                const s = await api.startLogin(loginChannel, loginContact)
-                setLoginToken(s.challengeToken)
-                setLoginResendAt(Date.parse(s.resendAfter))
-                setInfo('A new code was sent.')
-              })
-            }
-          />
-        </form>
-      )}
+        {step === 'code' && (
+          <form className="field" onSubmit={finishLogin}>
+            <label htmlFor="ac-login-code">{t('account.code')}</label>
+            <input id="ac-login-code" className="input num" ref={codeRef} value={loginCode} onChange={(e) => setLoginCode(digits(e.target.value))} inputMode="numeric" autoComplete="one-time-code" maxLength={6} required />
+            <Button variant="primary" type="submit" disabled={busy || loginCode.length !== 6}>{t('account.signIn')}</Button>
+            <ResendButton resendAfter={loginResendAt} onResend={() => void run(async () => { await sendLoginCode(); setInfo('account.codeSentAgain') })} />
+          </form>
+        )}
 
-      <p role="status" aria-live="polite">{info}</p>
-      <p role="alert" aria-live="assertive">{error}</p>
-    </main>
+        {step === 'device' && session && (
+          <section className="field">
+            <p role="status">{t('account.settingUp')}</p>
+            {stores.length > 1 && (
+              <>
+                <label htmlFor="ac-store">{t('account.store')}</label>
+                <select id="ac-store" className="input" defaultValue="" onChange={(e) => register(session, e.target.value)}>
+                  <option value="" disabled>{t('account.chooseStore')}</option>
+                  {stores.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                </select>
+              </>
+            )}
+            {error && !busy && <Button variant="primary" onClick={() => register(session, null)}>{t('account.tryAgain')}</Button>}
+          </section>
+        )}
+
+        {step === 'pin' && <PinStep onSave={savePin} onSkip={() => void finishPin()} />}
+
+        {info && <Banner kind="ok">{t(info)}</Banner>}
+        {error && <Banner kind="error">{t(error)}</Banner>}
+
+        {mode === 'signup' && step === 'details' && <a className="btn btn-ghost" href="#/account/signin">{t('account.haveShop')}</a>}
+        {mode === 'signin' && step === 'contact' && <a className="btn btn-ghost" href="#/account/new">{t('account.noShop')}</a>}
+      </div>
+    </Screen>
   )
 }

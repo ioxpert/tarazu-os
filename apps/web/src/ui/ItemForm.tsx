@@ -10,7 +10,7 @@ import { parseRupeesToPaise } from '../lib/numfmt'
 import { useApp } from './app'
 import { Banner, Button, Header, Screen } from './components'
 import { Modal, useWedgeScanner } from './common'
-import { navigate, useRoute } from './router'
+import { navigate, redirect, useRoute } from './router'
 import { CameraScanModal } from './scan'
 import { Icon } from './icons'
 
@@ -65,13 +65,20 @@ export default function ItemFormScreen({ editId }: { editId?: string } = {}) {
     setMore(true)
   }
 
+  // where an added item takes you: back to the bill or purchase it was added from, else to stock
+  const back = editId ? null : route.query.get('back')
+  const resume = back === 'bill' ? '/bill' : back === 'purchase' ? '/stock/in' : null
+
+  /** The item turned out to exist already: carry it back, or show it. */
+  const existing = (id: string) => (resume ? redirect(`${resume}?add=${id}`) : navigate(`/stock/item/${id}`))
+
   const runLookup = async (code: string) => {
     if (!app.db || !app.rt || !code) return
     setLookup('busy')
     const res = await lookupBarcode(app.db, code, fetch, { storeId: app.rt.config.storeId, timeoutMs: 1500 })
     if (res.source === 'local') {
       setLookup('local')
-      navigate(`/stock/item/${res.item.id}`)
+      existing(res.item.id)
     } else if (res.source === 'master') {
       fill(res.draft)
       setLookup('master')
@@ -113,7 +120,8 @@ export default function ItemFormScreen({ editId }: { editId?: string } = {}) {
   const done = async (id: string) => {
     await app.reloadItems([id])
     void app.rt?.refresh()
-    navigate('/stock')
+    if (resume) redirect(`${resume}?add=${id}`)
+    else navigate('/stock')
   }
 
   const saveEdit = async (mrpPaise: number | null, retail: number | null) => {
@@ -312,7 +320,7 @@ export default function ItemFormScreen({ editId }: { editId?: string } = {}) {
             {(dup.exactBarcode ? [dup.exactBarcode] : dup.similar.map((s) => s.item)).map((it) => (
               <li key={it.id} className="row">
                 <span className="row-main">{it.name}{it.brand ? ` · ${it.brand}` : ''}</span>
-                <Button onClick={() => navigate(`/stock/item/${it.id}`)}>{t('itemForm.useThis')}</Button>
+                <Button onClick={() => existing(it.id)}>{t('itemForm.useThis')}</Button>
               </li>
             ))}
           </ul>

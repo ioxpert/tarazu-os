@@ -15,7 +15,7 @@ import { Banner, Button, Header, Keypad, Screen } from './components'
 import { Modal, todayIst, useWedgeScanner } from './common'
 import { CustomerPicker } from './CustomerPicker'
 import { Icon } from './icons'
-import { navigate } from './router'
+import { navigate, redirect, useRoute } from './router'
 import { CameraScanModal } from './scan'
 
 function useDisplayName() {
@@ -82,6 +82,17 @@ export default function BillScreen() {
     [app.index, addItem],
   )
   useWedgeScanner(onScan)
+
+  // back from adding an unknown item: it goes on the bill. The address is cleaned first so a reload cannot add it again.
+  const added = useRoute().query.get('add')
+  useEffect(() => {
+    if (!added) return
+    redirect('/bill')
+    const item = app.index.get(added)
+    if (item) void addItem(item)
+    // once per returned item
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [added])
 
   const popular = useMemo(() => {
     const pinned = app.items.filter((i) => i.active && i.pinned)
@@ -191,7 +202,7 @@ export default function BillScreen() {
           {unknownCode && (
             <Banner kind="warning">
               <div>{t('bill.unknownBarcode', { code: unknownCode })}</div>
-              <Button onClick={() => navigate(`/stock/new?barcode=${encodeURIComponent(unknownCode)}`)}>{t('bill.addThisItem')}</Button>
+              <Button onClick={() => navigate(`/stock/new?barcode=${encodeURIComponent(unknownCode)}&back=bill`)}>{t('bill.addThisItem')}</Button>
             </Banner>
           )}
           <div className="chips" role="group" aria-label={t('bill.categories')}>

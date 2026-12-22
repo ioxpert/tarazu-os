@@ -42,6 +42,11 @@ export function navigate(path: string): void {
   window.location.hash = path
 }
 
+/** Like navigate, but in place of the current entry: Back does not return to what is being replaced. */
+export function redirect(path: string): void {
+  window.location.replace(`#${path}`)
+}
+
 /** Back goes to the previous screen in this session, or Home when there is none (deep link, fresh launch). */
 export function goBack(fallback = '/'): void {
   if (window.history.length > 1) window.history.back()

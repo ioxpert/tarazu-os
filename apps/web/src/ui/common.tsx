@@ -67,12 +67,17 @@ export function ApprovalModal({
   onApproved,
   onCancel,
   defaultReason = '',
+  explain,
+  askReason = true,
 }: {
   db: LocalDb
   title: string
   onApproved: (a: ApprovalResult) => void
   onCancel: () => void
   defaultReason?: string
+  explain?: string
+  /** false where the approval is not written to any log, so there is nothing to give a reason for */
+  askReason?: boolean
 }) {
   const { t } = useTranslation()
   const [pin, setPin] = useState('')
@@ -89,7 +94,7 @@ export function ApprovalModal({
   }, [db])
 
   const submit = async () => {
-    if (!reason.trim()) return setProblem('reason')
+    if (askReason && !reason.trim()) return setProblem('reason')
     setBusy(true)
     const r = await verifyOwnerPinGuarded(db, null, pin)
     setBusy(false)
@@ -102,11 +107,13 @@ export function ApprovalModal({
 
   return (
     <Modal title={title} onClose={onCancel} testId="approval-modal">
-      <p className="muted">{t('approval.explain')}</p>
-      <div className="field">
-        <label htmlFor="appr-reason">{t('approval.reason')}</label>
-        <input id="appr-reason" className="input" value={reason} onChange={(e) => setReason(e.target.value)} aria-invalid={problem === 'reason'} />
-      </div>
+      <p className="muted">{explain ?? t('approval.explain')}</p>
+      {askReason && (
+        <div className="field">
+          <label htmlFor="appr-reason">{t('approval.reason')}</label>
+          <input id="appr-reason" className="input" value={reason} onChange={(e) => setReason(e.target.value)} aria-invalid={problem === 'reason'} />
+        </div>
+      )}
       <div className="field">
         <span className="label" id="appr-pin-label">{t('approval.ownerPin')}</span>
         <div className="input num" aria-labelledby="appr-pin-label" data-testid="pin-display" style={{ letterSpacing: '0.5em' }}>

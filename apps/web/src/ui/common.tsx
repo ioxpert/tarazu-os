@@ -7,6 +7,7 @@ import { istDate } from '../billing/numbering'
 import { attachWedgeScanner } from '../catalogue/scanner'
 import type { LocalDb } from '../sync/schemaDb'
 import { Banner, Button, Keypad } from './components'
+import { useModalHistory } from './modalStack'
 
 /** Wall clock behind a function so render code stays pure (handlers call it when something happens). */
 export const nowMs = (): number => Date.now()
@@ -22,6 +23,7 @@ export function errorText(t: TFunction, e: unknown): string {
 export function Modal({ title, onClose, children, testId }: { title: string; onClose: () => void; children: ReactNode; testId?: string }) {
   const { t } = useTranslation()
   const ref = useRef<HTMLDivElement>(null)
+  useModalHistory(onClose)
   useEffect(() => {
     ref.current?.focus()
   }, [])

@@ -239,8 +239,8 @@ export default function BillScreen() {
                   const item = app.index.get(l.productId)
                   const short = item?.stockMilli != null && l.qtyMilli > item.stockMilli
                   return (
-                    <li key={l.lineId} className="row" data-testid="cart-line">
-                      <button type="button" className="row-main" style={{ all: 'unset', cursor: 'pointer', flex: 1, minWidth: 0 }} onClick={() => setEditing(l.lineId)} aria-label={t('bill.editLine', { name: nameOf(l) })}>
+                    <li key={l.lineId} className="row bill-line" data-testid="cart-line">
+                      <button type="button" className="row-main bill-line-name" onClick={() => setEditing(l.lineId)} aria-label={t('bill.editLine', { name: nameOf(l) })}>
                         <div className="row-title">{nameOf(l)}</div>
                         <div className="muted">
                           {formatQty(l.qtyMilli, l.unit)} × {formatRupees(l.unitPricePaise)}
@@ -259,8 +259,8 @@ export default function BillScreen() {
                           <button type="button" aria-label={t('bill.more')} onClick={() => billStore.updateLine(l.lineId, { qtyMilli: l.qtyMilli + 1000 })}>+</button>
                         </span>
                       )}
-                      <strong className="num" style={{ minWidth: 72 }}>{formatRupees(pl.lineTotalPaise)}</strong>
-                      <Button variant="ghost" icon="close" onClick={() => billStore.removeLine(l.lineId)} aria-label={t('bill.remove', { name: nameOf(l) })} />
+                      <strong className="num bill-line-total" data-testid="line-total">{formatRupees(pl.lineTotalPaise)}</strong>
+                      <Button variant="ghost" icon="close" className="bill-line-remove" onClick={() => billStore.removeLine(l.lineId)} aria-label={t('bill.remove', { name: nameOf(l) })} />
                     </li>
                   )
                 })}

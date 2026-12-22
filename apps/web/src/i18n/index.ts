@@ -4,14 +4,11 @@ import en from './en.json'
 
 /**
  * English is bundled (first paint, fallback for every missing key). Hindi is complete and loaded on demand.
- * Punjabi and Gujarati files exist with no strings yet: every UI string is already a key, so adding a language is
- * a translation task with no code change (missing keys fall back to English).
+ * A language is listed only once it is translated: pa.json and gu.json wait for their strings.
  */
 export const LANGUAGES = [
   { code: 'en', label: 'English' },
   { code: 'hi', label: 'हिन्दी' },
-  { code: 'pa', label: 'ਪੰਜਾਬੀ' },
-  { code: 'gu', label: 'ગુજરાતી' },
 ] as const
 export type LanguageCode = (typeof LANGUAGES)[number]['code']
 
@@ -19,8 +16,6 @@ const LANG_KEY = 'tarazu.lang'
 
 const loaders: Record<Exclude<LanguageCode, 'en'>, () => Promise<{ default: Record<string, unknown> }>> = {
   hi: () => import('./hi.json'),
-  pa: () => import('./pa.json'),
-  gu: () => import('./gu.json'),
 }
 
 export function storedLanguage(): LanguageCode {

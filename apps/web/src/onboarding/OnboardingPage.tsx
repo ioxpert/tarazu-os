@@ -34,16 +34,20 @@ export interface OnboardingPageProps {
   mode: AccountMode
   apiBase?: string
   fetchImpl?: typeof fetch
-  /** Leave the account screens. The default reloads, so the app starts with the config just saved. */
+  /** Leave the account screens (default: leaveAccount). */
   onDone?: () => void
 }
 
-function reloadHome() {
+/**
+ * Back to the app. After setup it reloads, so the app starts with the config just saved. After a PIN change it must
+ * not: the bill in progress lives in memory, and a PIN is often set in the middle of a sale.
+ */
+export function leaveAccount(mode: AccountMode, reload: () => void = () => window.location.reload()) {
   window.location.hash = '#/'
-  window.location.reload()
+  if (mode !== 'pin') reload()
 }
 
-export default function OnboardingPage({ mode, apiBase = '/api', fetchImpl, onDone = reloadHome }: OnboardingPageProps) {
+export default function OnboardingPage({ mode, apiBase = '/api', fetchImpl, onDone = () => leaveAccount(mode) }: OnboardingPageProps) {
   const { t } = useTranslation()
   const api = useMemo(() => authApi(apiBase, fetchImpl), [apiBase, fetchImpl])
   // read once: saving the config on this screen must not count as "was already set up"

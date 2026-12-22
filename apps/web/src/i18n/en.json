@@ -358,7 +358,6 @@
     "title": "Connect this device",
     "explain": "Type the pairing code the owner made for this counter (like ABCD-EFGH). After this, billing works without internet.",
     "token": "Pairing code",
-    "server": "Server",
     "connect": "Connect",
     "failed": "Could not connect. Check the code and the internet, then try again.",
     "codeInvalid": "That code is wrong or has expired. Ask the owner for a new one.",
@@ -756,5 +755,12 @@
       "ask_owner": "Ask the owner or a manager to set up this phone.",
       "generic": "Something went wrong. Please try again."
     }
+  },
+  "welcome": {
+    "title": "Welcome to Tarazu",
+    "explain": "Bills, stock and khata for your shop. Works without internet.",
+    "newShop": "New shop",
+    "signIn": "Sign in",
+    "pair": "Join with a pairing code"
   }
 }

@@ -79,6 +79,11 @@ export function ApprovalModal({
   const [reason, setReason] = useState(defaultReason)
   const [problem, setProblem] = useState<'wrong_pin' | 'no_approvers_cached' | 'locked' | 'approvers_stale' | 'reason' | null>(null)
   const [busy, setBusy] = useState(false)
+  const [noPin, setNoPin] = useState(false)
+
+  useEffect(() => {
+    void db.getAll('SELECT id FROM approver').then((rows) => setNoPin(rows.length === 0))
+  }, [db])
 
   const submit = async () => {
     if (!reason.trim()) return setProblem('reason')
@@ -115,6 +120,7 @@ export function ApprovalModal({
           {problem === 'reason' && t('approval.reasonNeeded')}
         </Banner>
       )}
+      {noPin && <a className="btn btn-secondary" href="#/account/pin">{t('shop.setPin')}</a>}
       <Button variant="primary" onClick={() => void submit()} disabled={busy || pin.length < 4} data-testid="approval-confirm">
         {t('approval.approve')}
       </Button>

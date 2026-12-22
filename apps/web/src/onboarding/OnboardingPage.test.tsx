@@ -4,7 +4,7 @@ import type { Session } from '../auth/api'
 import { loadSession, saveSession } from '../auth/session'
 import { initI18n } from '../i18n'
 import { loadSyncConfig, saveSyncConfig } from '../sync/config'
-import OnboardingPage from './OnboardingPage'
+import OnboardingPage, { leaveAccount } from './OnboardingPage'
 
 type Handler = (body: Record<string, unknown>, init: RequestInit) => { status?: number; body?: unknown }
 
@@ -320,5 +320,16 @@ describe('owner PIN', () => {
   it('an expired stored session counts as signed out', async () => {
     saveSession(session({ expiresAt: new Date(Date.now() - 1000).toISOString() }))
     expect(loadSession()).toBeNull()
+  })
+})
+
+describe('leaving the account screens', () => {
+  it('reloads after setup, but not after setting a PIN (the bill in progress is in memory)', () => {
+    const reload = vi.fn()
+    leaveAccount('pin', reload)
+    expect(reload).not.toHaveBeenCalled()
+    expect(window.location.hash).toBe('#/')
+    leaveAccount('signup', reload)
+    expect(reload).toHaveBeenCalledTimes(1)
   })
 })

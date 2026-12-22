@@ -4,6 +4,7 @@ import { savePolicy } from '../billing/policy'
 import { LANGUAGES, setLanguage, storedLanguage, type LanguageCode } from '../i18n'
 import { SyncStatusBadge } from '../sync/SyncStatusBadge'
 import { useApp } from './app'
+import { ApprovalModal } from './common'
 import { Banner, Button, Header, Screen } from './components'
 import { DataSettings } from './DataSettings'
 import { PairCounter } from './PairCounter'
@@ -20,16 +21,23 @@ export default function SettingsScreen() {
   const [kinds, setKinds] = useState<string[]>([])
   const [msg, setMsg] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null)
 
+  const [askOwner, setAskOwner] = useState(false)
+
   useEffect(() => {
     if (app.db) void loadPrinterSettings(app.db).then(setPrinter)
     void import('../print/transports').then((m) => setKinds(m.availableTransports()))
   }, [app.db])
 
+  const discountBp = () => Math.min(10000, Math.max(0, Math.round(Number(maxDiscount) * 100) || 0))
+
+  // The limit is what stops a cashier discounting freely, so changing it is the owner's call.
+  const requestSave = () => (app.db && discountBp() !== app.policy.maxCashierDiscountBp ? setAskOwner(true) : void saveBilling())
+
   const saveBilling = async () => {
+    setAskOwner(false)
     await app.setProfile({ ...app.profile, rounding })
     if (app.db) {
-      const bp = Math.min(10000, Math.max(0, Math.round(Number(maxDiscount) * 100) || 0))
-      const next = { ...app.policy, maxCashierDiscountBp: bp }
+      const next = { ...app.policy, maxCashierDiscountBp: discountBp() }
       await savePolicy(app.db, next)
       app.setPolicy(next)
     }
@@ -75,7 +83,7 @@ export default function SettingsScreen() {
           <label htmlFor="s-disc">{t('settings.maxDiscount')}</label>
           <input id="s-disc" className="input num" inputMode="decimal" value={maxDiscount} onChange={(e) => setMaxDiscount(e.target.value)} data-testid="set-max-discount" />
           <span className="hint">{t('settings.maxDiscountHint')}</span>
-          <Button variant="primary" onClick={() => void saveBilling()} data-testid="save-settings">{t('common.save')}</Button>
+          <Button variant="primary" onClick={requestSave} data-testid="save-settings">{t('common.save')}</Button>
         </section>
 
         <section className="field">
@@ -103,6 +111,9 @@ export default function SettingsScreen() {
           <SyncStatusBadge />
         </section>
       </div>
+      {askOwner && app.db && (
+        <ApprovalModal db={app.db} title={t('settings.discountApprovalTitle')} explain={t('settings.discountApprovalExplain')} askReason={false} onCancel={() => setAskOwner(false)} onApproved={() => void saveBilling()} />
+      )}
     </Screen>
   )
 }

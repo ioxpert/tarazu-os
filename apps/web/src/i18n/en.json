@@ -331,7 +331,7 @@
     "phone": "Phone on receipt",
     "roundOff": "Round bill to nearest rupee",
     "maxDiscount": "Discount without owner PIN (%)",
-    "maxDiscountHint": "Above this the owner PIN is needed.",
+    "maxDiscountHint": "Above this the owner PIN is needed. Changing this limit also needs it.",
     "saved": "Saved.",
     "printer": "Receipt printer",
     "noPrinter": "No printer connected",
@@ -352,7 +352,9 @@
     },
     "autoPrint": "Print right after each bill",
     "sync": "Backup",
-    "billing": "Billing"
+    "billing": "Billing",
+    "discountApprovalTitle": "Change the discount limit",
+    "discountApprovalExplain": "Only the owner can change this. Enter the owner PIN."
   },
   "setup": {
     "title": "Connect this device",

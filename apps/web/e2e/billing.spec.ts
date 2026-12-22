@@ -404,6 +404,18 @@ test.describe('quantity display', () => {
 })
 
 test.describe('fast billing', () => {
+  test('the categories stay usable when the chosen one has more items than fit', async ({ page }) => {
+    await readyHome(page)
+    await page.goto('/#/bill')
+    const chips = page.locator('.bill-pick .chips .chip')
+    await chips.nth(1).click()
+    await expect(page.getByTestId('item-card').nth(8)).toBeAttached()
+    const row = (await page.locator('.bill-pick .chips').boundingBox())!
+    expect(row.height).toBeGreaterThanOrEqual(48)
+    await chips.nth(2).click()
+    await expect(chips.nth(2)).toHaveAttribute('aria-pressed', 'true')
+  })
+
   test('Enter adds the top result and clears the search; an unknown barcode offers to add the item', async ({ page }) => {
     await readyHome(page)
     await page.goto('/#/bill')

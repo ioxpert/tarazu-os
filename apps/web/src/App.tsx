@@ -6,6 +6,7 @@ import { AppProvider, useApp } from './ui/app'
 import { Banner } from './ui/components'
 import HomeScreen from './ui/Home'
 import { useRoute } from './ui/router'
+import { UpdateSlot } from './ui/UpdateBar'
 
 const HARNESS_ENABLED = import.meta.env.DEV || import.meta.env.VITE_ENABLE_DEV_HARNESS === 'true'
 // Lazy: the harness (and PowerSync with SQLite WASM behind it) never loads unless this route is opened.
@@ -120,6 +121,7 @@ export function App() {
   return (
     <AppProvider>
       <div className="app">
+        <UpdateSlot />
         <Suspense fallback={<p role="status" style={{ padding: 16 }}>{t('common.loading')}</p>}>
           <Routes />
         </Suspense>

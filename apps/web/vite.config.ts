@@ -25,8 +25,10 @@ export default defineConfig({
     react(),
     cspMeta(),
     VitePWA({
-      registerType: 'autoUpdate',
+      registerType: 'prompt',
       workbox: {
+        // control the page from the first visit, so it works offline without a second load
+        clientsClaim: true,
         // The four SQLite WASM builds are 1-2.5 MB each and only one is used, so they are NOT precached (that would
         // download ~8 MB on every install). They are cached on first use instead: a device that has started the
         // sync runtime once has the engine offline from then on. JS chunks (incl. the lazy sync chunk) are precached.

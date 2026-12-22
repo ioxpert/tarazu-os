@@ -464,3 +464,15 @@ test('a counter with a code numbers its bill, credit note and purchase from it',
   await page.goto('/#/returns')
   await expect(page.getByTestId('invoice-row').first()).toContainText(/A1\/\d{2}-\d{2}\/1/)
 })
+
+test('a reload in the middle of a bill keeps it', async ({ page }) => {
+  await readyHome(page)
+  await page.goto('/#/bill')
+  await page.getByTestId('item-search').fill('parle g')
+  await page.getByTestId('item-card').first().click()
+  const total = await page.getByTestId('line-total').textContent()
+  await expect.poll(async () => (await sql(page, "SELECT id FROM device_state WHERE id = 'draft_bill'")).length).toBe(1)
+  await page.reload()
+  await expect(page.getByTestId('cart-line')).toHaveCount(1)
+  await expect(page.getByTestId('line-total')).toHaveText(total!)
+})

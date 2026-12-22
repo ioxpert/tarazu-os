@@ -1,4 +1,5 @@
 {
+  "update": {"ready": "A new version is ready", "apply": "Update"},
   "app": {
     "startFailed": "The app could not start. Your sales are safe on this device. Close and reopen the app."
   },

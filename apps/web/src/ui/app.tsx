@@ -1,4 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { billStore } from './billStore'
+import { loadDraft, saveDraft } from './draftBill'
 import { loadPolicy, DEFAULT_POLICY, type BillingPolicy } from '../billing/policy'
 import { flushConsent } from '../khata/consent'
 import { defaultProfile, getState, loadProfile, saveProfile } from '../billing/settings'
@@ -181,8 +183,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
       ;(window as unknown as { __tarazu: unknown }).__tarazu = { db: rt.db, writer: rt.writer, config: rt.config, search: (q: string) => indexRef.current.search(q, { limit: 24 }).map((i) => i.name) }
     }
     let live = true
+    let stopSaving: (() => void) | undefined
+    const local = rt.db as unknown as LocalDb
     void reload()
-      .then(() => live && setStatus('ready'))
+      .then(async () => {
+        // a draft that cannot be read must never keep the app from opening
+        const draft = await loadDraft(local).catch(() => null)
+        if (!live) return
+        if (draft && billStore.get().lines.length === 0) billStore.restore(draft)
+        // only now, so the empty bill of a fresh start cannot overwrite the saved one
+        stopSaving = billStore.subscribe(() => void saveDraft(local, billStore.get()).catch(() => {}))
+        setStatus('ready')
+      })
       .catch((e: unknown) => {
         if (!live) return
         setError(e instanceof Error ? e.message : String(e))
@@ -198,6 +210,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     )
     return () => {
       live = false
+      stopSaving?.()
       window.removeEventListener('online', onOnline)
       dispose?.()
     }

@@ -509,6 +509,10 @@ test('adding an unknown item from a bill returns to that bill with it added', as
   await expect(page.getByTestId('cart-line').last()).toContainText('Lemon Rusk')
   // the address is clean again, so a reload does not add it a second time
   await expect(page).toHaveURL(/#\/bill$/)
+  // the draft is written just after the screen updates; reloading before that would test the race, not the address
+  await expect
+    .poll(() => page.evaluate(async () => (await (window as unknown as { __tarazu: { db: { getAll: (sql: string) => Promise<{ value: string }[]> } } }).__tarazu.db.getAll("SELECT value FROM device_state WHERE id = 'draft_bill'"))[0]?.value ?? ''))
+    .toContain('Lemon Rusk')
   await page.reload()
   await expect(page.getByTestId('cart-line')).toHaveCount(2)
 })

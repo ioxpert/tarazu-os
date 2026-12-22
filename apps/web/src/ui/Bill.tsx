@@ -7,7 +7,7 @@ import type { CartLine, Discount } from '../billing/types'
 import { formatQty, formatRupees, parseRupeesToPaise } from '../lib/numfmt'
 import { listCategories } from '../catalogue/repo'
 import { CATEGORY_TILES } from '../catalogue/starterPack/categories'
-import { toBaseMilli, unitPriceFor, unitsOf, fromBaseMilli, formatQtyMilli } from '../catalogue/uom'
+import { hasUnit, toBaseMilli, unitPriceFor, unitsOf, fromBaseMilli, formatQtyMilli } from '../catalogue/uom'
 import type { CatalogueItem, Unit } from '../catalogue/types'
 import { useApp } from './app'
 import { billStore, useBill } from './billStore'
@@ -342,7 +342,7 @@ export default function BillScreen() {
       const rate = await loadCustomerRate(app.db, l.productId, c.id, new Date())
       const item = app.index.get(l.productId)
       if (rate != null) next.push({ ...l, unitPricePaise: rate, priceSource: 'customer' })
-      else if (item) {
+      else if (item && hasUnit(item.uom, l.unit)) {
         const fresh = cartLineFromItem(item, { qtyMilli: l.qtyMilli, unit: l.unit, rules: app.rules, gstMode: app.profile.gstMode, onDate, lineId: l.lineId })
         next.push(fresh ? { ...fresh, discount: l.discount } : l)
       } else next.push(l)
@@ -394,8 +394,10 @@ function safeMilli(item: CatalogueItem, unit: Unit, text: string): number | null
 }
 
 /** Quantity, unit, price and discount of one line. */
-function LineEditor({ line, item, onClose }: { line: CartLine; item: CatalogueItem | null; onClose: () => void }) {
+function LineEditor({ line, item: current, onClose }: { line: CartLine; item: CatalogueItem | null; onClose: () => void }) {
   const { t } = useTranslation()
+  // an item whose unit was changed since it was added: the line is edited in the unit it carries
+  const item = current && hasUnit(current.uom, line.unit) ? current : null
   const units = item ? unitsOf(item.uom) : [line.unit]
   const [unit, setUnit] = useState<Unit>(line.unit)
   const [qty, setQty] = useState(() => (item ? formatQtyMilli(fromBaseMilli(item.uom, line.unit, line.qtyMilli)) : String(line.qtyMilli / 1000)))

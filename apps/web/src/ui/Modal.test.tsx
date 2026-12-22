@@ -7,7 +7,9 @@ import { Modal } from './common'
 beforeAll(async () => {
   await initI18n()
 })
-beforeEach(() => {
+beforeEach(async () => {
+  // the last test's pop-up steps back as it is unmounted; the app writes no history until that has landed, nor do we
+  await new Promise((r) => setTimeout(r, 30))
   window.history.pushState(null, '', '#/bill')
 })
 

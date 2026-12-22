@@ -90,3 +90,62 @@ test('the backup badge counts bills, and entries when no bill is waiting', async
   await expect(page.getByTestId('home-screen')).toContainText('2 bills waiting to back up')
   await expect(page.locator('.sync-badge').first()).toContainText('2 bills unsent')
 })
+
+async function changeUnit(page: Page, to: string) {
+  await page.goto('/#/stock')
+  await page.getByTestId('stock-search').fill('parle g')
+  await page.getByTestId('stock-row').first().click()
+  await page.getByTestId('item-edit').click()
+  await page.getByTestId('if-unit').selectOption(to)
+  await page.getByTestId('if-save').click()
+  await expect(page.getByTestId('stock-screen')).toBeVisible()
+}
+
+test('a bill line still opens after the item changes its unit', async ({ page }) => {
+  await readyHome(page)
+  await page.goto('/#/bill')
+  await page.getByTestId('item-search').fill('parle g')
+  await page.getByTestId('item-card').first().click()
+  await changeUnit(page, 'box')
+  await page.goto('/#/bill')
+  await page.getByTestId('cart-line').locator('.row-main').click()
+  await expect(page.getByTestId('line-editor')).toBeVisible()
+  await page.getByTestId('line-save').click()
+  await expect(page.getByTestId('cart-line')).toHaveCount(1)
+})
+
+test('a purchase line still opens after the item changes its unit', async ({ page }) => {
+  await readyHome(page)
+  await page.goto('/#/stock/in')
+  await page.getByTestId('pu-search').fill('parle g')
+  await page.getByTestId('pu-result').first().click()
+  await typeKeypad(page, '10')
+  await page.getByTestId('pu-field-cost').click()
+  await typeKeypad(page, '4')
+  await page.getByTestId('pu-line-done').click()
+  await changeUnit(page, 'box')
+  await page.goto('/#/stock/in')
+  await page.getByTestId('pu-line').locator('.row-main').click()
+  await expect(page.getByTestId('pu-line-dialog')).toBeVisible()
+})
+
+// history.back() is asynchronous: what the app does right after a pop-up closes must not be undone by it
+for (const [name, then, check] of [
+  ['a navigation right after a pop-up closes is kept', '[data-testid="item-edit"]', 'item-form'],
+  ['a pop-up opened right after another closes stays open', '[data-testid="count-stock"]', 'stock-modal'],
+] as const) {
+  test(name, async ({ page }) => {
+    await readyHome(page)
+    await page.goto('/#/stock')
+    await page.getByTestId('stock-row').first().click()
+    await page.getByTestId('count-stock').click()
+    await expect(page.getByTestId('stock-modal')).toBeVisible()
+    await page.evaluate(async (selector) => {
+      document.querySelector<HTMLButtonElement>('.modal button')!.click()
+      await new Promise((r) => setTimeout(r, 0))
+      document.querySelector<HTMLButtonElement>(selector)!.click()
+    }, then)
+    await page.waitForTimeout(500)
+    await expect(page.getByTestId(check)).toBeVisible()
+  })
+}

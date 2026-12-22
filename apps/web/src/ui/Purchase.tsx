@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { mulDiv } from '../billing/money'
 import { formatQty, formatRupees, parseRupeesToPaise } from '../lib/numfmt'
-import { formatQtyMilli, fromBaseMilli, toBaseMilli, unitMilli, unitsOf } from '../catalogue/uom'
+import { formatQtyMilli, fromBaseMilli, hasUnit, toBaseMilli, unitMilli, unitsOf } from '../catalogue/uom'
 import type { CatalogueItem, Unit } from '../catalogue/types'
 import { listCustomers, loadStatement, type CustomerRow, type Statement } from '../khata/ledger'
 import { commitPurchase, priceLines, type PayMode } from '../purchase/commit'
@@ -210,11 +210,13 @@ function PurchaseScreen() {
 function LineDialog({ item, initial, lastCost, onDone, onClose }: { item: CatalogueItem; initial?: DraftLine; lastCost: number | null; onDone: (qtyMilli: number, unitCostPaise: number, unit: Unit) => void; onClose: () => void }) {
   const { t } = useTranslation()
   const units = unitsOf(item.uom)
-  const [unit, setUnit] = useState<Unit>(initial?.unit ?? item.unit)
+  // a drafted line whose item has since changed unit is re-entered in the new one, with the same number
+  const kept = initial && hasUnit(item.uom, initial.unit) ? initial : undefined
+  const [unit, setUnit] = useState<Unit>(kept?.unit ?? item.unit)
   const [field, setField] = useState<'qty' | 'cost'>('qty')
-  const [qty, setQty] = useState(initial ? formatQtyMilli(fromBaseMilli(item.uom, initial.unit, initial.qtyMilli)) : '')
+  const [qty, setQty] = useState(kept ? formatQtyMilli(fromBaseMilli(item.uom, kept.unit, kept.qtyMilli)) : initial ? String(initial.qtyMilli / 1000) : '')
   const perUnit = (base: number, u: Unit) => mulDiv(base, unitMilli(item.uom, u), 1000)
-  const startCost = initial ? perUnit(initial.unitCostPaise, initial.unit) : lastCost !== null ? perUnit(lastCost, unit) : null
+  const startCost = kept ? perUnit(kept.unitCostPaise, kept.unit) : initial ? initial.unitCostPaise : lastCost !== null ? perUnit(lastCost, unit) : null
   const [cost, setCost] = useState(startCost !== null ? (startCost / 100).toFixed(2).replace(/\.00$/, '') : '')
   const [fresh, setFresh] = useState(initial === undefined && lastCost !== null)
 

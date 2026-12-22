@@ -14,7 +14,7 @@ export function SyncStatusBadge() {
       {snapshot.pendingOps > 0 && (
         <span className="sync-badge-count">
           {' '}
-          · {t('sync.badge', { count: snapshot.pendingOps })}
+          · {snapshot.pendingBills > 0 ? t('sync.badgeBills', { count: snapshot.pendingBills }) : t('sync.badge', { count: snapshot.pendingOps })}
         </span>
       )}
       <span className="sr-only"> {detail}</span>

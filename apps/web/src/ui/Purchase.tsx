@@ -469,9 +469,9 @@ function SupplierScreen({ id }: { id: string }) {
           modes={['cash', 'upi', 'card']}
           owedPaise={Math.max(0, owe)}
           onClose={() => setPaying(false)}
-          onDone={async (amount, mode, reference) => {
+          onDone={async (amount, mode, reference, requestId) => {
             const rt = app.rt!
-            await paySupplier(rt.writer, { requestId: crypto.randomUUID(), supplierId: id, amountPaise: amount, mode, reference, identity: { tenantId: rt.config.tenantId, storeId: rt.config.storeId, deviceId: rt.config.deviceId }, actorUserId: rt.config.actorUserId ?? null, now: nowMs() })
+            await paySupplier(rt.writer, { requestId, supplierId: id, amountPaise: amount, mode, reference, identity: { tenantId: rt.config.tenantId, storeId: rt.config.storeId, deviceId: rt.config.deviceId }, actorUserId: rt.config.actorUserId ?? null, now: nowMs() })
             void rt.refresh()
             setPaying(false)
             setSaved(true)

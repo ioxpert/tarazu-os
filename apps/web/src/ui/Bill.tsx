@@ -146,8 +146,8 @@ export default function BillScreen() {
     if (!app.db) return
     if (bill.lines.length > 0) await hold() // never lose the bill on the counter
     const cart = await resumeHeld(app.db, id)
-    const customer = bill.customer
-    billStore.load(cart, cart.partyId ? { id: cart.partyId, name: customer?.id === cart.partyId ? customer.name : t('bill.savedCustomer') } : null)
+    const [party] = cart.partyId ? await app.db.getAll<{ name: string }>('SELECT name FROM party WHERE id = ?', [cart.partyId]) : []
+    billStore.load(cart, cart.partyId ? { id: cart.partyId, name: party?.name ?? t('bill.savedCustomer') } : null)
     setShowHeld(false)
     await refreshHeld()
   }

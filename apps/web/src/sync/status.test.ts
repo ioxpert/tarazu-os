@@ -4,7 +4,7 @@ import type { SyncSnapshot } from './syncStore'
 
 const NOW = 1_000_000_000
 const base: SyncSnapshot = {
-  pendingOps: 0,
+  pendingOps: 0, pendingBills: 0,
   connected: true,
   hasSynced: true,
   lastSyncedAt: NOW - 1000,

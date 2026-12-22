@@ -15,6 +15,8 @@
     "loading": "Loading…"
   },
   "home": {
+    "unsentBills_one": "{{count}} bill waiting to back up",
+    "unsentBills_other": "{{count}} bills waiting to back up",
     "bill": "Bill",
     "khata": "Khata",
     "stock": "Stock",
@@ -126,6 +128,7 @@
     "returnTitle": "Approve return"
   },
   "receipt": {
+    "khataReduced": "{{amount}} adjusted off what {{name}} owes (khata)",
     "title": "Receipt",
     "saved": "Bill {{label}} saved",
     "savedHint": "Saved on this device. It backs up when the internet is on.",
@@ -245,6 +248,7 @@
     "checkFields": "Please check the highlighted fields."
   },
   "khata": {
+    "badAmount": "Write the amount in rupees, for example 120.",
     "title": "Khata",
     "totalOwed": "Customers owe you",
     "none": "No customer owes you anything.",
@@ -678,6 +682,8 @@
     "loadFailed": "Could not load the current shop details."
   },
   "sync": {
+    "badgeBills_one": "{{count}} bill unsent",
+    "badgeBills_other": "{{count}} bills unsent",
     "label": {
       "saved_on_device": "Saved on this device",
       "backed_up": "Backed up",

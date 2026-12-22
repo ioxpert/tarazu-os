@@ -12,6 +12,8 @@ Offline-first billing, stock and khata for Indian retail and wholesale. Monorepo
 
 ## Run locally
 Quickest: `./scripts/dev.sh` starts Postgres, the API (dev header on), the web app and a seeded dev merchant, then prints a one-time pairing code to type on the setup screen. Ctrl-C stops it. Step by step:
+
+**Demo on another machine:** install Docker, Node 22+ and JDK 21+, clone the repo, run `./scripts/demo.sh` and follow what it prints.
 ```bash
 docker compose -f infra/docker-compose.yml up -d        # Postgres 16 + roles
 cd services/api && mvn spring-boot:run                  # API on :8080

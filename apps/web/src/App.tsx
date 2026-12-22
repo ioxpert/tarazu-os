@@ -9,6 +9,7 @@ import { useRoute } from './ui/router'
 const HARNESS_ENABLED = import.meta.env.DEV || import.meta.env.VITE_ENABLE_DEV_HARNESS === 'true'
 // Lazy: the harness (and PowerSync with SQLite WASM behind it) never loads unless this route is opened.
 const SyncHarness = lazy(() => import('./dev/SyncHarness'))
+const DemoDataScreen = lazy(() => import('./dev/DemoScreen'))
 
 // Every screen but Home is its own chunk: the first load stays small and the rest is precached by the service worker.
 const BillScreen = lazy(() => import('./ui/Bill'))
@@ -71,6 +72,7 @@ function Routes() {
     case 'reports': return route.segments[1] === 'gst' ? <GstSummaryScreen /> : <ReportsScreen />
     case 'shift': return <ShiftScreen />
     case 'settings': return <SettingsScreen />
+    case 'demo': return HARNESS_ENABLED ? <DemoDataScreen /> : <HomeScreen />
     default: return <HomeScreen />
   }
 }

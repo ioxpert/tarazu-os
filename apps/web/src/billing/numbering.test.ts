@@ -2,7 +2,7 @@ import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { OpLogWriter } from '../sync/oplog'
 import { makeSchemaDb } from '../sync/schemaDb'
-import { allocateNumber, creditNoteSeries, documentLabel, financialYear, invoiceSeries, istDate, peekNextNumber, seriesPrefix } from './numbering'
+import { allocateNumber, creditNoteSeries, documentLabel, financialYear, invoiceSeries, istDate, peekNextNumber, purchaseSeries, seriesPrefix } from './numbering'
 
 const DEVICE = 'a1b2c3d4-e5f6-7a8b-9c0d-1e2f3a4b5c6d'
 
@@ -34,11 +34,32 @@ describe('financial year / IST date', () => {
 describe('series and labels', () => {
   it('builds series and display labels', () => {
     expect(seriesPrefix(DEVICE)).toBe('A1B2C3D4')
-    expect(invoiceSeries(DEVICE, '2026-27')).toBe('A1B2C3D4-2026-27')
-    expect(creditNoteSeries(DEVICE, '2026-27')).toBe('A1B2C3D4-CN-2026-27')
+    expect(invoiceSeries({ deviceId: DEVICE }, '2026-27')).toBe('A1B2C3D4-2026-27')
+    expect(creditNoteSeries({ deviceId: DEVICE }, '2026-27')).toBe('A1B2C3D4-CN-2026-27')
     expect(documentLabel('A1B2C3D4-2026-27', 17)).toBe('A1B2C3D4/2026-27/17')
     expect(documentLabel('A1B2C3D4-CN-2026-27', 3)).toBe('A1B2C3D4/CN/2026-27/3')
     expect(documentLabel('C1-2026-27', 5)).toBe('C1-2026-27/5')
+  })
+})
+
+describe('numbers built from the counter code (ADR 0020)', () => {
+  const d = { deviceId: DEVICE, deviceCode: 'A1' }
+
+  it('prints invoices, credit notes and purchases within GST length', () => {
+    expect(documentLabel(invoiceSeries(d, '2026-27'), 17)).toBe('A1/26-27/17')
+    expect(documentLabel(creditNoteSeries(d, '2026-27'), 17)).toBe('A1C/26-27/17')
+    expect(documentLabel(purchaseSeries(d, '2026-27'), 17)).toBe('A1P/26-27/17')
+    expect(documentLabel(invoiceSeries({ ...d, deviceCode: 'Z99' }, '2026-27'), 999999).length).toBeLessThanOrEqual(16)
+    expect(documentLabel(creditNoteSeries({ ...d, deviceCode: 'Z99' }, '2026-27'), 99999).length).toBeLessThanOrEqual(16)
+  })
+
+  it('leaves the label of an issued document as it was', () => {
+    expect(documentLabel('A1B2C3D4-CN-2026-27', 3)).toBe('A1B2C3D4/CN/2026-27/3')
+    expect(documentLabel('C1-2026-27', 5)).toBe('C1-2026-27/5')
+  })
+
+  it('keeps billing on a device that has no code yet', () => {
+    expect(invoiceSeries({ deviceId: DEVICE }, '2026-27')).toBe('A1B2C3D4-2026-27')
   })
 })
 

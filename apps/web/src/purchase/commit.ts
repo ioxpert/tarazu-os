@@ -38,7 +38,7 @@ export interface CommitPurchaseInput {
   payments: readonly PurchasePayment[]
   /** Keep the last purchase price of each product up to date (default true). */
   updateCost?: boolean
-  identity: { tenantId: string; storeId: string; deviceId: string }
+  identity: { tenantId: string; storeId: string; deviceId: string; deviceCode?: string }
   actorUserId: string | null
   now: Date | number
   /** 'YYYY-MM-DD' (IST) of the supplier's bill; default today. */
@@ -103,7 +103,7 @@ export async function commitPurchase(writer: OpLogWriter, db: StateReader, input
       result = done.result
       return []
     }
-    const series = purchaseSeries(deviceId, financialYear(receiptDate))
+    const series = purchaseSeries(input.identity, financialYear(receiptDate))
     const number = await allocateNumber(tx, series)
     const receiptId = uuidv7(nowMs)
     const label = documentLabel(series, number)

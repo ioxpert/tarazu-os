@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { commitReturn, computeReturn, loadInvoiceForReturn, suggestRefund, type RefundPart, type ReturnInvoice } from '../billing/returns'
+import { documentLabel } from '../billing/numbering'
 import { formatQty, formatRupees } from '../lib/numfmt'
 import { parseQtyMilli } from '../catalogue/uom'
 import { useApp } from './app'
@@ -93,7 +94,7 @@ export default function ReturnsScreen() {
         refunds,
         approval,
         profile: app.profile,
-        identity: { tenantId: rt.config.tenantId, storeId: rt.config.storeId, deviceId: rt.config.deviceId },
+        identity: { tenantId: rt.config.tenantId, storeId: rt.config.storeId, deviceId: rt.config.deviceId, deviceCode: rt.config.deviceCode },
         actorUserId: rt.config.actorUserId ?? null,
         now: nowMs(),
       })
@@ -119,7 +120,7 @@ export default function ReturnsScreen() {
             {rows.map((r) => (
               <li key={r.id}>
                 <button type="button" className="row" style={{ width: '100%', textAlign: 'left' }} onClick={() => void open(r.id)} data-testid="invoice-row">
-                  <span className="row-main"><span className="row-title">{r.series} / {r.number}</span><span className="muted">{r.invoice_date}</span></span>
+                  <span className="row-main"><span className="row-title">{documentLabel(r.series, r.number)}</span><span className="muted">{r.invoice_date}</span></span>
                   <strong className="num">{formatRupees(Number(r.total_paise))}</strong>
                 </button>
               </li>

@@ -89,7 +89,7 @@ function PurchaseScreen() {
         supplierRef,
         lines,
         payments,
-        identity: { tenantId: rt.config.tenantId, storeId: rt.config.storeId, deviceId: rt.config.deviceId },
+        identity: { tenantId: rt.config.tenantId, storeId: rt.config.storeId, deviceId: rt.config.deviceId, deviceCode: rt.config.deviceCode },
         actorUserId: rt.config.actorUserId ?? null,
         now: nowMs(),
       })

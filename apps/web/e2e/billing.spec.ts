@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { cacheOwnerPin, exec, goOffline, opTypes, queuedOps, readyHome, sellFirstResult, setProfile, sql, timings, typeKeypad, waitForOfflineReady } from './helpers'
+import { cacheOwnerPin, DEVICE, exec, goOffline, opTypes, queuedOps, readyHome, sellFirstResult, setProfile, sql, timings, typeKeypad, waitForOfflineReady } from './helpers'
 
 test.describe('offline billing', () => {
   test('a sale in airplane mode: search "parle g", three taps, saved on the device and queued for backup', async ({ page, context }) => {
@@ -453,4 +453,14 @@ test.describe('fast billing', () => {
     await page.getByTestId('complete-sale').click()
     await expect(page.getByTestId('sale-saved')).toBeVisible()
   })
+})
+
+test('a counter with a code numbers its bill, credit note and purchase from it', async ({ page }) => {
+  await page.addInitScript((c) => localStorage.setItem('tarazu.sync.config', JSON.stringify(c)), { ...DEVICE, deviceCode: 'A1' })
+  await readyHome(page)
+  await sellFirstResult(page)
+  const [inv] = await sql<{ series: string }>(page, 'SELECT series FROM invoice')
+  expect(inv.series).toMatch(/^A1-\d{2}-\d{2}$/)
+  await page.goto('/#/returns')
+  await expect(page.getByTestId('invoice-row').first()).toContainText(/A1\/\d{2}-\d{2}\/1/)
 })

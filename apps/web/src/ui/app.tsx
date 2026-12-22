@@ -7,7 +7,7 @@ import type { MerchantProfile } from '../billing/types'
 import { loadCatalogue, loadPopularity } from '../catalogue/repo'
 import { CatalogueIndex } from '../catalogue/search'
 import type { CatalogueItem } from '../catalogue/types'
-import { hasSyncConfig, loadSyncConfig, type SyncConfig } from '../sync/config'
+import { adoptDeviceCode, hasSyncConfig, loadSyncConfig, type SyncConfig } from '../sync/config'
 import type { SyncRuntime } from '../sync/runtime'
 import type { LocalDb } from '../sync/schemaDb'
 import { refreshApprovers } from './refresh'
@@ -57,7 +57,8 @@ async function refreshFromServer(rt: SyncRuntime, onProfile: (p: MerchantProfile
   try {
     const res = await fetch(`${apiBase}/v1/identity/me`, { headers, signal: timeout() })
     if (res.ok) {
-      const me = (await res.json()) as { storeName?: string | null; business?: { id: string; address?: string | null; phone?: string | null; name: string; gstMode: MerchantProfile['gstMode']; gstin?: string | null; stateCode?: string | null; upiVpa?: string | null } | null }
+      const me = (await res.json()) as { deviceCode?: string | null; storeName?: string | null; business?: { id: string; address?: string | null; phone?: string | null; name: string; gstMode: MerchantProfile['gstMode']; gstin?: string | null; stateCode?: string | null; upiVpa?: string | null } | null }
+      adoptDeviceCode(rt.config, me.deviceCode)
       if (me.business) {
         const current = await loadProfile(rt.db as unknown as LocalDb)
         const next: MerchantProfile = {

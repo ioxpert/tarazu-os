@@ -57,7 +57,7 @@ cat <<MSG
   Web:           $WEB
   API:           $API
   PowerSync:     http://localhost:8081
-  Pairing code:  $(pairing_code)   (type it on the setup screen; valid 10 min, one use)
+  Pairing code:  $(pairing_code)   (choose "Join with a pairing code"; valid 10 min, one use)
   More codes:    ./scripts/dev.sh code
 
 MSG

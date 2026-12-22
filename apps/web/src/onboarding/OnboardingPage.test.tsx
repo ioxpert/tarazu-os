@@ -283,6 +283,40 @@ describe('sign-in', () => {
   })
 })
 
+describe('a setup that is interrupted or cannot go on', () => {
+  const ok = { 'GET /v1/auth/otp/config': () => ({ body: config({}) }), 'GET /v1/identity/stores': stores('Main'), 'PUT /v1/identity/devices/': device }
+
+  it('keeps no owner session on the phone once it is registered, even if closed at the PIN step', async () => {
+    saveSession(session())
+    renderPage(ok)
+    await screen.findByLabelText(/^owner pin/i)
+    expect(loadSession()).toBeNull()
+  })
+
+  it('lets someone else sign in when this account cannot set up the phone', async () => {
+    saveSession(session())
+    const api = renderPage({ ...phoneOnly, 'GET /v1/identity/stores': () => ({ status: 403, body: { code: 'permission_denied' } }) }, 'signin')
+    fireEvent.click(await screen.findByRole('button', { name: /use a different account/i }))
+    expect(await screen.findByLabelText(/^phone/i)).toBeInTheDocument()
+    expect(loadSession()).toBeNull()
+    expect(api.calls.some((c) => c.path.startsWith('POST /v1/auth/logout'))).toBe(true)
+  })
+
+  it('resumed offline, has one Try again button that finishes the setup', async () => {
+    saveSession(session())
+    let online = false
+    const api = mockApi(ok)
+    const flaky = ((url: string, init?: RequestInit) => (online ? api.fetchImpl(url, init) : Promise.reject(new TypeError('offline')))) as typeof fetch
+    render(<OnboardingPage mode="signup" fetchImpl={flaky} onDone={onDone} />)
+    await screen.findByRole('alert')
+    expect(screen.getAllByRole('button', { name: /try again/i })).toHaveLength(1)
+    online = true
+    fireEvent.click(screen.getByRole('button', { name: /try again/i }))
+    await screen.findByLabelText(/^owner pin/i)
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+})
+
 describe('owner PIN', () => {
   const pinRoutes = (s: Session) => ({ ...phoneOnly, 'POST /v1/auth/login/verify': () => ({ body: s }), 'PUT /v1/identity/users/': () => ({ status: 204 }) })
 

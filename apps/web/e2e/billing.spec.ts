@@ -476,3 +476,18 @@ test('a reload in the middle of a bill keeps it', async ({ page }) => {
   await expect(page.getByTestId('cart-line')).toHaveCount(1)
   await expect(page.getByTestId('line-total')).toHaveText(total!)
 })
+
+test('an item is corrected from its own screen and billing shows the new name and price', async ({ page }) => {
+  await readyHome(page)
+  await page.goto('/#/stock')
+  await page.getByTestId('stock-search').fill('parle g')
+  await page.getByTestId('stock-row').first().click()
+  await page.getByTestId('item-edit').click()
+  await page.getByTestId('if-name').fill('Parle-G Gold')
+  await page.getByTestId('if-price').fill('7.50')
+  await page.getByTestId('if-save').click()
+  await expect(page.getByTestId('stock-screen')).toBeVisible()
+  await page.goto('/#/bill')
+  await page.getByTestId('item-search').fill('parle g gold')
+  await expect(page.getByTestId('item-card').first()).toContainText('7.50')
+})

@@ -116,7 +116,7 @@ export class CatalogueIndex {
   /** Exact barcode lookup (UPC-A and EAN-13 spellings match). */
   byBarcode(code: string): CatalogueItem[] {
     const ids = this.barcodes.get(barcodeKey(code))
-    return ids ? [...ids].map((id) => this.docs.get(id)!.item).sort((a, b) => this.docs.get(a.id)!.seq - this.docs.get(b.id)!.seq) : []
+    return ids ? [...ids].map((id) => this.docs.get(id)!.item).filter((i) => i.active).sort((a, b) => this.docs.get(a.id)!.seq - this.docs.get(b.id)!.seq) : []
   }
 
   upsert(item: CatalogueItem): void {

@@ -152,6 +152,7 @@ export function ItemDetail({ id }: { id: string }) {
         <Button variant="primary" icon="plus" onClick={() => { setMode('stock'); setText('') }} data-testid="stock-came-in">{t('stock.cameInAction')}</Button>
         <Button onClick={() => { setMode('count'); setText('') }} data-testid="count-stock">{t('stock.countAction')}</Button>
         <Button onClick={() => { setMode('price'); setText('') }}>{t('stock.changePrice')}</Button>
+        <Button onClick={() => navigate(`/stock/item/${item.id}/edit`)} data-testid="item-edit">{t('stock.edit')}</Button>
         <Button icon="star" onClick={() => void pinItem(rt.writer, ctx, item.id, !item.pinned).then(() => app.reloadItems([item.id]))}>
           {item.pinned ? t('stock.unpin') : t('stock.pin')}
         </Button>

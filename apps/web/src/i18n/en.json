@@ -180,6 +180,7 @@
     "confirm": "Make credit note"
   },
   "stock": {
+    "edit": "Edit item",
     "title": "Stock",
     "search": "Search items",
     "all": "All items",
@@ -207,6 +208,11 @@
     "countMatches": "Stock already matches."
   },
   "itemForm": {
+    "editTitle": "Edit item",
+    "badPrice": "Write the price in rupees, for example 12.50.",
+    "unitLocked": "This item already has stock or sales, so its unit cannot change.",
+    "deactivate": "Stop selling this item",
+    "deactivateExplain": "{{name}} will no longer show in billing or stock. Old bills keep it.",
     "title": "Add item",
     "name": "Item name",
     "nameRequired": "Write the item name.",

@@ -136,6 +136,9 @@ local printer/scanner resellers and CAs. April (new financial year) is when shop
 
 ## 9. Features worth adding, in order
 
+**Already specified in `phase1-gap-slices.md` and not built:** slice 5 (settle khata bill by bill) belongs in
+phase B; slice 6 (batch and expiry) can wait for pharmacy, dairy or wholesale pilots.
+
 **Already in the PRD, needed to compete:** data import (Vyapar/Excel/Khatabook), statement confirm/dispute,
 low-stock reorder list shared to the supplier on WhatsApp, staff PINs, Hindi voice item entry.
 

@@ -11,7 +11,7 @@ Offline-first billing, stock and khata for Indian retail and wholesale. Monorepo
 | `docs` | PRD pointer, ADRs |
 
 ## Run locally
-Quickest: `./scripts/dev.sh` starts Postgres, the API (dev header on), the web app and a seeded dev merchant, then prints a one-time pairing code to type on the setup screen. Ctrl-C stops it. Step by step:
+Quickest: `./scripts/dev.sh` starts Postgres, the API (dev header on), the web app and a seeded dev merchant, then prints a one-time pairing code to type after choosing **Join with a pairing code** (dev builds only). Ctrl-C stops it. Step by step:
 
 **Demo on another machine:** install Docker, Node 22+ and JDK 21+, clone the repo, run `./scripts/demo.sh` and follow what it prints.
 ```bash
@@ -24,7 +24,7 @@ cd apps/web && npm ci && npm run dev                    # PWA on :5173, proxies 
 OTP_PEPPER=local-dev-pepper-change-me OTP_MODE=EITHER \
   mvn -f services/api spring-boot:run -Dspring-boot.run.arguments="--tarazu.auth.otp.dev-log-codes=true"   # codes are logged, dev only
 # real delivery: SPRING_MAIL_HOST/USERNAME/PASSWORD + OTP_EMAIL_FROM for email, TARAZU_AUTH_OTP_SMS_URL + OTP_SMS_AUTH_VALUE/TEMPLATE_ID for SMS (see application.properties)
-# then open http://localhost:5173/#/onboarding, or POST /v1/auth/signup/start; OTP_MODE = EMAIL | PHONE | EITHER | BOTH
+# then open http://localhost:5173 and choose New shop (the code is in the API log); OTP_MODE = EMAIL | PHONE | EITHER | BOTH
 ```
 
 ### Try device sync locally with the seeded dev merchant

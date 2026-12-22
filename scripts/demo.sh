@@ -48,7 +48,7 @@ sleep 2
 cat <<MSG
 
   DEMO
-  1. Open http://localhost:5173 and type the pairing code printed above.
+  1. Open http://localhost:5173 choose "Join with a pairing code" and type the code printed above.
   2. Open http://localhost:5173/#/demo and load the demo data.
   Owner PIN (returns, discounts, exports): $PIN
 

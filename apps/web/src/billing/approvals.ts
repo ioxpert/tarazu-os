@@ -7,6 +7,9 @@ export type VerifyResult =
   | { ok: true; approverUserId: string; displayName: string }
   | { ok: false; error: 'wrong_pin' | 'no_approvers_cached' }
 
+/** Fired on window when the cached approvers are replaced, so open screens read them again. */
+export const APPROVERS_CHANGED = 'tarazu:approvers'
+
 /** Replace the cached approvers with the list from GET /v1/identity/approvers (device-local table, not an op). */
 export async function cacheApprovers(db: LocalDb, approvers: readonly ApproverFromApi[], now: Date | number = Date.now()): Promise<void> {
   const fetchedAt = new Date(now).toISOString()
@@ -19,6 +22,7 @@ export async function cacheApprovers(db: LocalDb, approvers: readonly ApproverFr
       )
     }
   })
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event(APPROVERS_CHANGED))
 }
 
 interface ApproverRow {

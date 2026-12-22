@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
-import { verifyOwnerPinGuarded } from '../billing/approvals'
+import { APPROVERS_CHANGED, verifyOwnerPinGuarded } from '../billing/approvals'
 import { BillingError } from '../billing/errors'
 import { istDate } from '../billing/numbering'
 import { attachWedgeScanner } from '../catalogue/scanner'
@@ -82,7 +82,10 @@ export function ApprovalModal({
   const [noPin, setNoPin] = useState(false)
 
   useEffect(() => {
-    void db.getAll('SELECT id FROM approver').then((rows) => setNoPin(rows.length === 0))
+    const read = () => void db.getAll('SELECT id FROM approver').then((rows) => setNoPin(rows.length === 0))
+    read()
+    window.addEventListener(APPROVERS_CHANGED, read)
+    return () => window.removeEventListener(APPROVERS_CHANGED, read)
   }, [db])
 
   const submit = async () => {

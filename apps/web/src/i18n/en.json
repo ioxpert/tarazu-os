@@ -665,7 +665,8 @@
     "failed": "Could not save. Please try again.",
     "wrongPin": "That owner PIN is not right.",
     "locked": "Too many wrong PINs. Try again later.",
-    "noPin": "No owner PIN is set yet."
+    "noPin": "No owner PIN is set yet.",
+    "loadFailed": "Could not load the current shop details."
   },
   "sync": {
     "label": {
@@ -754,7 +755,8 @@
       "session_expired": "Your session has expired. Please sign in again.",
       "ask_owner": "Ask the owner or a manager to set up this phone.",
       "generic": "Something went wrong. Please try again."
-    }
+    },
+    "otherAccount": "Use a different account"
   },
   "welcome": {
     "title": "Welcome to Tarazu",

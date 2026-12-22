@@ -1,6 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { loadPolicy, DEFAULT_POLICY, type BillingPolicy } from '../billing/policy'
-import { cacheApprovers } from '../billing/approvals'
 import { flushConsent } from '../khata/consent'
 import { defaultProfile, getState, loadProfile, saveProfile } from '../billing/settings'
 import { loadTaxRules, type TaxRule } from '../billing/tax'
@@ -11,6 +10,7 @@ import type { CatalogueItem } from '../catalogue/types'
 import { hasSyncConfig, loadSyncConfig, type SyncConfig } from '../sync/config'
 import type { SyncRuntime } from '../sync/runtime'
 import type { LocalDb } from '../sync/schemaDb'
+import { refreshApprovers } from './refresh'
 
 export type AppStatus = 'no_config' | 'starting' | 'ready' | 'error'
 
@@ -52,6 +52,8 @@ async function refreshFromServer(rt: SyncRuntime, onProfile: (p: MerchantProfile
   const { apiBase, deviceToken } = rt.config
   const headers = { Authorization: `Bearer ${deviceToken}` }
   const timeout = () => AbortSignal.timeout(4000)
+  // on its own, not behind the calls below: approvals should not wait for them
+  void refreshApprovers(rt.db as unknown as LocalDb, rt.config)
   try {
     const res = await fetch(`${apiBase}/v1/identity/me`, { headers, signal: timeout() })
     if (res.ok) {
@@ -81,12 +83,6 @@ async function refreshFromServer(rt: SyncRuntime, onProfile: (p: MerchantProfile
   try {
     // customer consent events saved offline reach the server's consent ledger
     await flushConsent(rt.db as unknown as LocalDb, { apiBase, deviceToken })
-  } catch {
-    // same
-  }
-  try {
-    const res = await fetch(`${apiBase}/v1/identity/approvers`, { headers, signal: timeout() })
-    if (res.ok) await cacheApprovers(rt.db as unknown as LocalDb, await res.json())
   } catch {
     // same
   }

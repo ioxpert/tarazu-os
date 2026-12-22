@@ -99,9 +99,9 @@ export default function OnboardingPage({ mode, apiBase = '/api', fetchImpl, onDo
         if (!live) return
         setConfig(c)
         setLoginChannel(c.channels.includes('email') ? 'email' : 'phone')
-        setError(c.enabled ? null : 'account.error.not_configured')
+        if (!c.enabled) setError('account.error.not_configured')
       })
-      .catch((e) => live && setError(messageKeyFor(e)))
+      .catch((e) => live && setError((current) => current ?? messageKeyFor(e)))
     return () => {
       live = false
     }
@@ -167,6 +167,9 @@ export default function OnboardingPage({ mode, apiBase = '/api', fetchImpl, onDo
         const reg = await api.registerDevice(s.token, deviceId, store, 'This device')
         if (!reg.token) throw new ApiProblem(0, 'no_token', 'no device token')
         saveSyncConfig({ apiBase, deviceToken: reg.token, deviceId, storeId: store, tenantId: s.tenantId, actorUserId: s.userId })
+        // from here only this phone's device token is kept; the owner's session stays in memory for the PIN step
+        clearSession()
+        setError(null)
         setStep('pin')
       }).finally(() => {
         registering.current = false
@@ -265,6 +268,15 @@ export default function OnboardingPage({ mode, apiBase = '/api', fetchImpl, onDo
     void run(async () => signedIn(await api.verifyLogin(loginToken, loginCode), null))
   }
 
+  /** The signed-in account cannot set up this phone (or is the wrong one): sign it out and start over. */
+  const switchAccount = async () => {
+    if (session) await endSession(session)
+    setSession(null)
+    setStores([])
+    setError(null)
+    setStep('contact')
+  }
+
   const finishPin = async () => {
     if (session) await endSession(session)
     onDone()
@@ -288,7 +300,7 @@ export default function OnboardingPage({ mode, apiBase = '/api', fetchImpl, onDo
         <h1>{t(title)}</h1>
         {mode === 'signin' && <Banner kind="info">{t('account.oldDataNotice')}</Banner>}
 
-        {!config && error && <Button variant="primary" onClick={() => { setError(null); setAttempt((n) => n + 1) }}>{t('account.tryAgain')}</Button>}
+        {!config && error && step !== 'device' && <Button variant="primary" onClick={() => { setError(null); setAttempt((n) => n + 1) }}>{t('account.tryAgain')}</Button>}
 
         {step === 'details' && config && (
           <form className="field" onSubmit={startSignup}>
@@ -381,7 +393,8 @@ export default function OnboardingPage({ mode, apiBase = '/api', fetchImpl, onDo
                 </select>
               </>
             )}
-            {error && !busy && <Button variant="primary" onClick={() => register(session, null)}>{t('account.tryAgain')}</Button>}
+            {error && !busy && <Button variant="primary" onClick={() => { setError(null); if (!config) setAttempt((n) => n + 1); register(session, null) }}>{t('account.tryAgain')}</Button>}
+            {!busy && <Button variant="ghost" onClick={() => void switchAccount()}>{t('account.otherAccount')}</Button>}
           </section>
         )}
 

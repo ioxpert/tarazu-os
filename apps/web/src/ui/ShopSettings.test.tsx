@@ -1,13 +1,14 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiProblem } from '../auth/api'
 import { defaultProfile } from '../billing/settings'
-import { saveShop } from '../billing/shopApi'
+import { loadShop, saveShop } from '../billing/shopApi'
 import type { MerchantProfile } from '../billing/types'
+import { APPROVERS_CHANGED } from '../billing/approvals'
 import { initI18n } from '../i18n'
 import { ShopSettings } from './ShopSettings'
 
-vi.mock('../billing/shopApi', () => ({ saveShop: vi.fn() }))
+vi.mock('../billing/shopApi', () => ({ saveShop: vi.fn(), loadShop: vi.fn() }))
 
 let profile: MerchantProfile
 let owners: { id: string; display_name: string }[]
@@ -32,6 +33,8 @@ beforeEach(() => {
   profile = { ...defaultProfile(), businessId: 'biz-1', businessName: 'Rao Stores' }
   owners = [{ id: 'owner-1', display_name: 'Asha' }]
   online(true)
+  // the server knows what this phone knows, unless a test says otherwise
+  vi.mocked(loadShop).mockImplementation(async () => ({ id: 'biz-1', name: profile.businessName, gstMode: profile.gstMode, gstin: profile.gstin, stateCode: profile.stateCode, upiVpa: profile.upiVpa, address: profile.address, phone: profile.phone }))
 })
 afterEach(() => vi.resetAllMocks())
 
@@ -88,6 +91,35 @@ describe('ShopSettings', () => {
     type('shop-pin', '482915')
     fireEvent.click(saveButton())
     await waitFor(() => expect(setProfile).toHaveBeenCalledWith(expect.objectContaining({ upiVpa: null, address: null, phone: null })))
+  })
+
+  it("shows the server's details, not this phone's old ones, before it lets anyone save", async () => {
+    vi.mocked(loadShop).mockResolvedValue({ id: 'biz-1', name: 'Rao Traders', gstMode: 'regular', gstin: '27AAPFU0939F1ZV', stateCode: '27' })
+    vi.mocked(saveShop).mockImplementation(async (_c, _s, id, body) => ({ id, ...body }))
+    await renderForm()
+    await waitFor(() => expect(screen.getByTestId('shop-name')).toHaveValue('Rao Traders'))
+    type('shop-pin', '482915')
+    fireEvent.click(saveButton())
+    await waitFor(() => expect(saveShop).toHaveBeenCalled())
+    expect(vi.mocked(saveShop).mock.calls[0][3]).toMatchObject({ gstMode: 'regular', gstin: '27AAPFU0939F1ZV' })
+  })
+
+  it('cannot save until the current details have loaded, and can try again', async () => {
+    vi.mocked(loadShop).mockRejectedValueOnce(new TypeError('offline'))
+    await renderForm()
+    type('shop-pin', '482915')
+    expect(saveButton()).toBeDisabled()
+    fireEvent.click(await screen.findByRole('button', { name: /try again/i }))
+    await waitFor(() => expect(saveButton()).toBeEnabled())
+  })
+
+  it('sees an owner PIN that arrives after the screen opened', async () => {
+    owners = []
+    render(<ShopSettings />)
+    await screen.findByRole('link', { name: /set owner pin/i })
+    owners = [{ id: 'owner-1', display_name: 'Asha' }]
+    act(() => void window.dispatchEvent(new Event(APPROVERS_CHANGED)))
+    expect(await screen.findByTestId('shop-pin')).toBeInTheDocument()
   })
 
   it('offers to set an owner PIN when this phone has none', async () => {

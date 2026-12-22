@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ApiProblem } from '../auth/api'
+import { APPROVERS_CHANGED } from '../billing/approvals'
 import { GSTIN_PATTERN, VPA_PATTERN } from '../billing/settings'
-import { saveShop } from '../billing/shopApi'
+import { loadShop, saveShop, type Business } from '../billing/shopApi'
 import type { GstMode } from '../billing/types'
 import { stateOfGstin } from '../gst/states'
 import { useApp } from './app'
@@ -53,18 +54,61 @@ export function ShopSettings() {
   const [msg, setMsg] = useState<{ kind: 'ok' | 'error'; key: string } | null>(null)
 
   useEffect(() => {
-    if (!app.db) return
-    void app.db.getAll<Owner>('SELECT id, display_name FROM approver ORDER BY display_name').then((rows) => {
-      setOwners(rows)
-      setOwnerId((cur) => cur || rows[0]?.id || '')
-    })
+    const db = app.db
+    if (!db) return
+    const read = () =>
+      void db.getAll<Owner>('SELECT id, display_name FROM approver ORDER BY display_name').then((rows) => {
+        setOwners(rows)
+        setOwnerId((cur) => (rows.some((r) => r.id === cur) ? cur : (rows[0]?.id ?? '')))
+      })
+    read()
+    window.addEventListener(APPROVERS_CHANGED, read)
+    return () => window.removeEventListener(APPROVERS_CHANGED, read)
   }, [app.db])
 
+  // Saving replaces every field, so start from what the server has now: another phone may have changed it.
+  const [server, setServer] = useState<Business | null>(null)
+  const [loadFailed, setLoadFailed] = useState(false)
+  const [attempt, setAttempt] = useState(0)
+  const touched = useRef(new Set<string>())
+  const apiBase = app.config?.apiBase
+  const deviceToken = app.config?.deviceToken
+  useEffect(() => {
+    if (!online || !apiBase || !deviceToken) return
+    let live = true
+    loadShop({ apiBase, deviceToken })
+      .then((shop) => {
+        if (!live) return
+        const fill = (field: string, set: (v: string) => void, value: string | null | undefined) => {
+          if (!touched.current.has(field)) set(value ?? '')
+        }
+        fill('name', setName, shop.name)
+        fill('gstMode', (v) => setGstMode(v as GstMode), shop.gstMode)
+        fill('gstin', setGstin, shop.gstin)
+        fill('stateCode', setStateCode, shop.stateCode)
+        fill('vpa', setVpa, shop.upiVpa)
+        fill('address', setAddress, shop.address)
+        fill('phone', setPhone, shop.phone)
+        setServer(shop)
+        setLoadFailed(false)
+      })
+      .catch(() => live && setLoadFailed(true))
+    return () => {
+      live = false
+    }
+  }, [online, apiBase, deviceToken, attempt])
+
+  const edit = (field: string, set: (v: string) => void) => (value: string) => {
+    touched.current.add(field)
+    set(value)
+  }
+
   const changeGstin = (value: string) => {
+    touched.current.add('gstin')
     const next = value.toUpperCase().trim()
     setGstin(next)
     const state = stateOfGstin(next)
-    if (state) setStateCode(state)
+    if (state) edit('stateCode', setStateCode)(state)
   }
 
   const save = async () => {
@@ -74,10 +118,10 @@ export function ShopSettings() {
     if (needsGstin && !GSTIN_PATTERN.test(gstin)) return setMsg({ kind: 'error', key: 'shop.badGstin' })
     if (stateCode && !/^\d{2}$/.test(stateCode)) return setMsg({ kind: 'error', key: 'shop.badState' })
     if (vpa && !VPA_PATTERN.test(vpa)) return setMsg({ kind: 'error', key: 'settings.badVpa' })
-    if (!app.config || !p.businessId) return
+    if (!app.config || !server) return
     setBusy(true)
     try {
-      const saved = await saveShop(app.config, { userId: ownerId, pin }, p.businessId, {
+      const saved = await saveShop(app.config, { userId: ownerId, pin }, server.id, {
         name: name.trim(),
         gstMode,
         gstin: needsGstin ? gstin : null,
@@ -88,6 +132,7 @@ export function ShopSettings() {
       })
       await app.setProfile({
         ...p,
+        businessId: saved.id,
         businessName: saved.name,
         gstMode: saved.gstMode,
         gstin: saved.gstin ?? null,
@@ -111,10 +156,10 @@ export function ShopSettings() {
     <section className="field" data-testid="shop-settings">
       <span className="label">{t('settings.business')}</span>
       <label htmlFor="shop-name">{t('shop.name')}</label>
-      <input id="shop-name" className="input" value={name} onChange={(e) => setName(e.target.value)} data-testid="shop-name" />
+      <input id="shop-name" className="input" value={name} onChange={(e) => edit('name', setName)(e.target.value)} data-testid="shop-name" />
       <div className="chips" role="group" aria-label={t('shop.gstMode')}>
         {MODES.map((m) => (
-          <button type="button" key={m} className="chip" aria-pressed={gstMode === m} onClick={() => setGstMode(m)} data-testid={`shop-gst-${m}`}>{t(`settings.gst.${m}`)}</button>
+          <button type="button" key={m} className="chip" aria-pressed={gstMode === m} onClick={() => edit('gstMode', (v) => setGstMode(v as GstMode))(m)} data-testid={`shop-gst-${m}`}>{t(`settings.gst.${m}`)}</button>
         ))}
       </div>
       {gstMode !== 'non_gst' && (
@@ -122,15 +167,15 @@ export function ShopSettings() {
           <label htmlFor="shop-gstin">{t('shop.gstin')}</label>
           <input id="shop-gstin" className="input" autoCapitalize="characters" maxLength={15} value={gstin} onChange={(e) => changeGstin(e.target.value)} data-testid="shop-gstin" />
           <label htmlFor="shop-state">{t('shop.stateCode')}</label>
-          <input id="shop-state" className="input num" inputMode="numeric" maxLength={2} value={stateCode} onChange={(e) => setStateCode(e.target.value.replace(/\D/g, ''))} />
+          <input id="shop-state" className="input num" inputMode="numeric" maxLength={2} value={stateCode} onChange={(e) => edit('stateCode', setStateCode)(e.target.value.replace(/\D/g, ''))} />
         </>
       )}
       <label htmlFor="s-vpa">{t('settings.upiId')}</label>
-      <input id="s-vpa" className="input" value={vpa} onChange={(e) => setVpa(e.target.value.trim())} placeholder="shopname@bank" data-testid="set-vpa" />
+      <input id="s-vpa" className="input" value={vpa} onChange={(e) => edit('vpa', setVpa)(e.target.value.trim())} placeholder="shopname@bank" data-testid="set-vpa" />
       <label htmlFor="s-addr">{t('settings.address')}</label>
-      <input id="s-addr" className="input" maxLength={300} value={address} onChange={(e) => setAddress(e.target.value)} data-testid="shop-address" />
+      <input id="s-addr" className="input" maxLength={300} value={address} onChange={(e) => edit('address', setAddress)(e.target.value)} data-testid="shop-address" />
       <label htmlFor="s-phone">{t('settings.phone')}</label>
-      <input id="s-phone" className="input" inputMode="tel" maxLength={20} value={phone} onChange={(e) => setPhone(e.target.value)} data-testid="shop-phone" />
+      <input id="s-phone" className="input" inputMode="tel" maxLength={20} value={phone} onChange={(e) => edit('phone', setPhone)(e.target.value)} data-testid="shop-phone" />
 
       {noPinYet ? (
         <a className="btn btn-secondary" href="#/account/pin">{t('shop.setPin')}</a>
@@ -148,8 +193,14 @@ export function ShopSettings() {
         )
       )}
       {!online && <span className="hint">{t('shop.offline')}</span>}
+      {online && loadFailed && !server && (
+        <>
+          <Banner kind="warning">{t('shop.loadFailed')}</Banner>
+          <Button onClick={() => { setLoadFailed(false); setAttempt((n) => n + 1) }}>{t('account.tryAgain')}</Button>
+        </>
+      )}
       {msg && <Banner kind={msg.kind}>{t(msg.key)}</Banner>}
-      <Button variant="primary" onClick={() => void save()} disabled={busy || !online || !pin || !p.businessId || !app.config} data-testid="shop-save">{t('shop.save')}</Button>
+      <Button variant="primary" onClick={() => void save()} disabled={busy || !online || !pin || !server || !app.config} data-testid="shop-save">{t('shop.save')}</Button>
     </section>
   )
 }

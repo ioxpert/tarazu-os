@@ -32,6 +32,13 @@ interface EntryRaw {
   direction: 'debit' | 'credit'
   amount_paise: number
   occurred_at: string
+  reverses_id: string | null
+}
+
+/** Without cancelled entries and what cancels them, so a debt keeps the age it really has. */
+function ageOf(entries: { id: string; direction: 'debit' | 'credit'; amountPaise: number; occurredAt: string; reversesId: string | null }[], asOf: Date | number): Ageing {
+  const cancelled = new Set(entries.map((e) => e.reversesId))
+  return ageing(entries.filter((e) => !e.reversesId && !cancelled.has(e.id)), asOf)
 }
 
 /** Customers with what they owe, for the Khata home. Local read, instant offline. */
@@ -54,13 +61,13 @@ export async function listCustomers(
   const ages = new Map<string, Ageing>()
   if (owing.length > 0) {
     const entries = await db.getAll<EntryRaw>(
-      `SELECT id, party_id, direction, amount_paise, occurred_at FROM khata_entry WHERE party_id IN (${owing.map(() => '?').join(',')})`,
+      `SELECT id, party_id, direction, amount_paise, occurred_at, reverses_id FROM khata_entry WHERE party_id IN (${owing.map(() => '?').join(',')})`,
       owing,
     )
     const byParty = new Map<string, EntryRaw[]>()
     for (const e of entries) (byParty.get(e.party_id) ?? byParty.set(e.party_id, []).get(e.party_id)!).push(e)
     for (const [id, list] of byParty) {
-      ages.set(id, ageing(list.map((e) => ({ id: e.id, direction: e.direction, amountPaise: Number(e.amount_paise), occurredAt: e.occurred_at })), opts.asOf ?? Date.now()))
+      ages.set(id, ageOf(list.map((e) => ({ id: e.id, direction: e.direction, amountPaise: Number(e.amount_paise), occurredAt: e.occurred_at, reversesId: e.reverses_id })), opts.asOf ?? Date.now()))
     }
   }
   let rows: CustomerRow[] = parties.map((p) => ({
@@ -93,11 +100,18 @@ export interface StatementLine {
   refType: string | null
   refId: string | null
   note: string | null
+  reversesId: string | null
+  /** Another entry cancels this one. Both stay on the statement. */
+  cancelled: boolean
+  /** A payment or earlier balance typed in by hand; a bill or a return is corrected from its own document. */
+  reversible: boolean
   /** For a bill: its number as printed ("A1B2C3D4/2026-27/17"). */
   invoiceLabel: string | null
   /** What the customer owed right after this line. */
   balanceAfterPaise: number
 }
+
+export const REVERSIBLE: readonly string[] = ['payment', 'opening_balance']
 
 export interface Statement {
   customer: CustomerRow
@@ -112,6 +126,7 @@ interface LineRaw {
   ref_type: string | null
   ref_id: string | null
   note: string | null
+  reverses_id: string | null
   occurred_at: string
   series: string | null
   number: number | null
@@ -123,11 +138,12 @@ export async function loadStatement(db: StateReader, partyId: string, asOf: Date
   if (!customer) return null
   const raw = await db.getAll<LineRaw>(
     `SELECT e.id AS id, e.direction AS direction, e.amount_paise AS amount_paise, e.ref_type AS ref_type, e.ref_id AS ref_id,
-            e.note AS note, e.occurred_at AS occurred_at, i.series AS series, i.number AS number
+            e.note AS note, e.reverses_id AS reverses_id, e.occurred_at AS occurred_at, i.series AS series, i.number AS number
      FROM khata_entry e LEFT JOIN invoice i ON e.ref_type = 'invoice' AND i.id = e.ref_id
      WHERE e.party_id = ? ORDER BY e.occurred_at, e.id`,
     [partyId],
   )
+  const cancelled = new Set(raw.map((r) => r.reverses_id))
   let running = 0
   const lines: StatementLine[] = raw.map((r) => {
     const amount = Number(r.amount_paise)
@@ -140,6 +156,9 @@ export async function loadStatement(db: StateReader, partyId: string, asOf: Date
       refType: r.ref_type,
       refId: r.ref_id,
       note: r.note,
+      reversesId: r.reverses_id,
+      cancelled: cancelled.has(r.id),
+      reversible: REVERSIBLE.includes(r.ref_type ?? '') && !cancelled.has(r.id),
       invoiceLabel: r.series && r.number ? documentLabel(r.series, Number(r.number)) : null,
       balanceAfterPaise: running,
     }
@@ -147,7 +166,7 @@ export async function loadStatement(db: StateReader, partyId: string, asOf: Date
   return {
     customer,
     lines,
-    ageing: ageing(lines.map((l) => ({ id: l.id, direction: l.direction, amountPaise: l.amountPaise, occurredAt: l.occurredAt })), asOf),
+    ageing: ageOf(lines, asOf),
   }
 }
 

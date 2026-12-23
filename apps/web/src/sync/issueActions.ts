@@ -1,5 +1,5 @@
 import type { components } from '../api/schema'
-import { allocateNumber, creditNoteSeries, invoiceSeries, purchaseSeries, type SeriesOwner } from '../billing/numbering'
+import { allocateNumber, creditNoteSeries, invoiceSeries, purchaseReturnSeries, purchaseSeries, type SeriesOwner } from '../billing/numbering'
 import { deleteState, getJson, setJson } from '../billing/settings'
 import type { SyncConfig } from './config'
 import type { Issue } from './issues'
@@ -28,11 +28,11 @@ export class IssueActionError extends Error {
   }
 }
 
-const NUMBERED = { invoice: invoiceSeries, credit_note: creditNoteSeries, purchase_receipt: purchaseSeries } as const
+const NUMBERED = { invoice: invoiceSeries, credit_note: creditNoteSeries, purchase_receipt: purchaseSeries, purchase_return: purchaseReturnSeries } as const
 type Numbered = keyof typeof NUMBERED
 const isNumbered = (type: string | null): type is Numbered => type !== null && type in NUMBERED
 
-const NUMBER_TAKEN = new Set(['duplicate_invoice_number', 'duplicate_credit_note_number', 'duplicate_receipt_number'])
+const NUMBER_TAKEN = new Set(['duplicate_invoice_number', 'duplicate_credit_note_number', 'duplicate_receipt_number', 'duplicate_purchase_return_number'])
 export const canRenumber = (issue: Issue): boolean => NUMBER_TAKEN.has(issue.kind) && isNumbered(issue.entityType) && issue.series !== null
 
 /**

@@ -122,7 +122,7 @@ export const DATASETS: readonly Dataset[] = [
   },
   {
     id: 'payments',
-    headers: ['When', 'Direction', 'Mode', 'Customer', 'Amount', 'Reference'],
+    headers: ['When', 'Direction', 'Mode', 'Customer', 'Amount', 'Reference', 'Cancels a wrong entry'],
     cols: [
       `occurred_at`,
       `direction`,
@@ -130,6 +130,7 @@ export const DATASETS: readonly Dataset[] = [
       `${NAME('party', 'party_id')}`,
       `amount_paise`,
       `reference`,
+      `CASE WHEN reverses_id IS NOT NULL THEN 'Yes' ELSE '' END`,
     ],
     from: `FROM payment ORDER BY occurred_at, id`,
     paise: [4],
@@ -163,6 +164,23 @@ export const DATASETS: readonly Dataset[] = [
     paise: [4],
     label: 0,
   },
+  {
+    id: 'purchase_returns',
+    headers: ['Return', 'Against receipt', 'Date', 'Supplier', 'Reason', 'Total'],
+    cols: [
+      `s.series`,
+      `s.number`,
+      `r.series`,
+      `r.number`,
+      `s.return_date`,
+      `${NAME('party', 's.supplier_id')}`,
+      `s.reason`,
+      `s.total_paise`,
+    ],
+    from: `FROM purchase_return s JOIN purchase_receipt r ON r.id = s.receipt_id ORDER BY s.return_date, s.series, s.number`,
+    paise: [5],
+    label: 0,
+  },
 ]
 
 const CHUNK = 2000
@@ -182,7 +200,7 @@ export async function readDataset(db: LocalDb, ds: Dataset): Promise<{ rows: Cel
         // series + number become one printed document number; a second series/number pair (credit note -> invoice) is joined too
         const out: unknown[] = []
         for (let i = 0; i < vals.length; i++) {
-          if (i === ds.label || (ds.id === 'credit_notes' && i === 2)) {
+          if (i === ds.label || (['credit_notes', 'purchase_returns'].includes(ds.id) && i === 2)) {
             out.push(documentLabel(String(vals[i]), Number(vals[i + 1])))
             i++
           } else out.push(vals[i])

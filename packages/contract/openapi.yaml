@@ -1350,7 +1350,7 @@ components:
           type: string
           minLength: 1
           maxLength: 64
-          examples: [product, price_version, party, party_merge, stock_movement, invoice, credit_note, purchase_receipt, order, order_transition, payment, khata_entry, shift, shift_close, data_export]
+          examples: [product, price_version, party, party_merge, stock_movement, invoice, credit_note, purchase_receipt, purchase_return, order, order_transition, payment, khata_entry, shift, shift_close, data_export]
         entityId: { type: string, format: uuid }
         opType: { type: string, enum: [create, update, void] }
         schemaVersion: { type: integer, minimum: 1 }
@@ -1365,6 +1365,7 @@ components:
             - $ref: '#/components/schemas/InvoicePayload'
             - $ref: '#/components/schemas/CreditNotePayload'
             - $ref: '#/components/schemas/PurchaseReceiptPayload'
+            - $ref: '#/components/schemas/PurchaseReturnPayload'
             - $ref: '#/components/schemas/OrderPayload'
             - $ref: '#/components/schemas/OrderTransitionPayload'
             - $ref: '#/components/schemas/PaymentPayload'
@@ -2064,6 +2065,24 @@ components:
         receiptDate: { type: string, format: date }
         totalPaise: { type: integer, format: int64, minimum: 0 }
         lines: { type: array, maxItems: 500, items: { $ref: '#/components/schemas/PurchaseLine' } }
+    PurchaseReturnPayload:
+      type: object
+      description: |
+        entityType purchase_return, create only: goods sent back to the supplier (ADR 0021). The stock leaves as one
+        stock_movement (reason purchase_return) per line. What it is worth is either a `khata_entry` debit on the
+        supplier or a `payment` (direction in) carrying `purchaseReturnId`. Only a reused number is rejected; a wrong
+        total, a missing approval and more returned than received are applied and flagged.
+      required: [series, number, receiptId, returnDate, reason, totalPaise]
+      properties:
+        series: { type: string, description: 'Device-scoped, e.g. A1R-26-27' }
+        number: { type: integer, format: int64, minimum: 1 }
+        receiptId: { type: string, format: uuid, description: The purchase_receipt the goods came in with }
+        supplierId: { type: [string, 'null'], format: uuid }
+        returnDate: { type: string, format: date }
+        reason: { type: string, minLength: 1 }
+        totalPaise: { type: integer, format: int64, minimum: 0 }
+        lines: { type: array, maxItems: 500, items: { $ref: '#/components/schemas/PurchaseLine' } }
+        approval: { $ref: '#/components/schemas/Approval' }
     PurchaseLine:
       type: object
       required: [productId, qtyMilli, unitCostPaise, lineTotalPaise]
@@ -2100,6 +2119,17 @@ components:
         mode: { type: string, enum: [cash, upi, card, bank_transfer, cheque, other] }
         amountPaise: { type: integer, format: int64, minimum: 1 }
         reference: { type: string }
+        purchaseReturnId:
+          type: string
+          format: uuid
+          description: Money the supplier gave back for goods returned to them.
+        reversesId:
+          type: string
+          format: uuid
+          description: |
+            Cancels this earlier payment. Same party, bill, mode and amount, opposite direction, and only once
+            (`reversal_mismatch`, `already_reversed`, both rejected). Without a valid approval it applies and is flagged.
+        approval: { $ref: '#/components/schemas/Approval' }
         occurredAt: { type: string, format: date-time }
     KhataEntryPayload:
       type: object
@@ -2114,4 +2144,9 @@ components:
         refType: { type: string }
         refId: { type: string, format: uuid }
         note: { type: string }
+        reversesId:
+          type: string
+          format: uuid
+          description: Cancels this earlier entry. Same party and amount, opposite direction, and only once (see PaymentPayload).
+        approval: { $ref: '#/components/schemas/Approval' }
         occurredAt: { type: string, format: date-time }

@@ -256,7 +256,7 @@ class OperationProcessor {
 			    SELECT o.entity_type, o.entity_id FROM operation_result r
 			    JOIN operation_log o ON o.tenant_id = r.tenant_id AND o.operation_id = r.operation_id
 			    WHERE r.status = 'dismissed' AND o.op_type = 'create'
-			      AND o.entity_type IN ('invoice', 'credit_note', 'purchase_receipt', 'purchase_return', 'payment')
+			      AND o.entity_type IN ('invoice', 'credit_note', 'purchase_receipt', 'purchase_return', 'payment', 'khata_entry')
 			    UNION
 			    SELECT o.entity_type, o.entity_id FROM dead d
 			    JOIN operation_result r ON r.status = 'deferred' AND r.waiting_entity_type = d.entity_type AND r.waiting_entity_id = d.entity_id

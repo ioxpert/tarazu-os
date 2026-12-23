@@ -15,6 +15,7 @@ are never deleted, so a code is not reused. Series and printed numbers are:
 | Invoice | `A1-26-27` | `A1/26-27/17` |
 | Credit note | `A1C-26-27` | `A1C/26-27/17` |
 | Purchase receipt | `A1P-26-27` | `A1P/26-27/17` |
+| Return to supplier (ADR 0021) | `A1R-26-27` | `A1R/26-27/17` |
 
 The longest, `Z99C/26-27/99999`, is 16 characters.
 

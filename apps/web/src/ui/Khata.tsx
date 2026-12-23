@@ -12,9 +12,11 @@ import { buildReminderText, buildThanksText } from '../khata/reminder'
 import { useApp } from './app'
 import { Banner, Button, Header, Keypad, Screen } from './components'
 import { errorText, Modal, nowMs } from './common'
+import { EditParty } from './EditParty'
 import { Icon } from './icons'
 import { createParty } from './parties'
 import { navigate, useRoute } from './router'
+import { StatementList } from './Statement'
 
 /** Khata home: who owes you, how much, for how long. One dominant action: add a customer. */
 export default function KhataScreen() {
@@ -175,7 +177,6 @@ function CustomerScreen({ id }: { id: string }) {
   const owes = c.balancePaise > 0
   const lang = i18n.language === 'hi' ? 'hi' : 'en'
   const identity = app.rt ? { tenantId: app.rt.config.tenantId, storeId: app.rt.config.storeId, deviceId: app.rt.config.deviceId } : null
-  const reverse = [...st.lines].reverse()
 
   return (
     <Screen testId="customer-screen">
@@ -210,25 +211,8 @@ function CustomerScreen({ id }: { id: string }) {
           <Button onClick={() => setDialog('edit')} data-testid="edit-customer">{t('khata.edit')}</Button>
         </div>
         <h2>{t('khata.statement')}</h2>
-        {reverse.length === 0 && <p className="muted">{t('khata.noLines')}</p>}
-        <ul className="list" data-testid="statement">
-          {reverse.map((l) => (
-            <li key={l.id} className="row" data-testid="statement-line">
-              <span className="row-main">
-                <span className="row-title">
-                  {l.direction === 'debit'
-                    ? l.refType === 'invoice' ? t('khata.line.bill', { label: l.invoiceLabel ?? '' }) : t('khata.line.old')
-                    : l.refType === 'credit_note' ? t('khata.line.return') : t('khata.line.paid')}
-                </span>
-                <span className="muted">{new Date(l.occurredAt).toLocaleDateString()}{l.note ? ` · ${l.note}` : ''}</span>
-              </span>
-              <span className="num">
-                <strong>{l.direction === 'debit' ? '+' : '−'}{formatRupees(l.amountPaise, { paise: 'auto' })}</strong>
-                <div className="muted">{t('khata.balanceAfter', { amount: formatRupees(l.balanceAfterPaise, { paise: 'auto' }) })}</div>
-              </span>
-            </li>
-          ))}
-        </ul>
+        {st.lines.length === 0 && <p className="muted">{t('khata.noLines')}</p>}
+        <StatementList lines={st.lines} kind="customer" testId="statement" onChanged={load} />
       </div>
 
       {dialog === 'pay' && app.rt && identity && (
@@ -261,7 +245,7 @@ function CustomerScreen({ id }: { id: string }) {
         />
       )}
       {dialog === 'edit' && app.rt && (
-        <EditDialog customer={c} onClose={() => setDialog(null)} onSaved={async () => { setDialog(null); await load() }} />
+        <EditParty party={c} kind="customer" onClose={() => setDialog(null)} onSaved={async () => { setDialog(null); await load() }} />
       )}
       {dialog === 'remind' && app.db && (
         <RemindDialog
@@ -370,43 +354,6 @@ export function PayDialog({
       >
         {t(confirmKey, { amount: formatRupees(paise ?? 0, { paise: 'auto' }) })}
       </Button>
-    </Modal>
-  )
-}
-
-function EditDialog({ customer, onSaved, onClose }: { customer: CustomerRow; onSaved: () => Promise<void>; onClose: () => void }) {
-  const { t } = useTranslation()
-  const app = useApp()
-  const [name, setName] = useState(customer.name)
-  const [phone, setPhone] = useState(customer.phone ?? '')
-  const [limit, setLimit] = useState(customer.creditLimitPaise === null ? '' : String(customer.creditLimitPaise / 100))
-  const [error, setError] = useState<string | null>(null)
-  const save = async () => {
-    if (!app.rt) return
-    try {
-      await updateCustomer(
-        app.rt.writer,
-        customer.id,
-        { name, phone: phone.trim() ? phone : null, creditLimitPaise: limit.trim() ? parseRupeesToPaise(limit) : null },
-        app.rt.config.actorUserId ?? null,
-      )
-      void app.rt.refresh()
-      await onSaved()
-    } catch (e) {
-      setError(errorText(t, e))
-    }
-  }
-  return (
-    <Modal title={t('khata.edit')} onClose={onClose} testId="edit-dialog">
-      <div className="field"><label htmlFor="ec-name">{t('khata.name')}</label><input id="ec-name" className="input" value={name} onChange={(e) => setName(e.target.value)} /></div>
-      <div className="field"><label htmlFor="ec-phone">{t('khata.phoneOptional')}</label><input id="ec-phone" className="input" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} data-testid="ec-phone" /></div>
-      <div className="field">
-        <label htmlFor="ec-limit">{t('khata.creditLimit')}</label>
-        <input id="ec-limit" className="input num" inputMode="decimal" value={limit} onChange={(e) => setLimit(e.target.value)} data-testid="ec-limit" />
-        <span className="hint">{t('khata.creditLimitHint')}</span>
-      </div>
-      {error && <Banner kind="error">{error}</Banner>}
-      <Button variant="primary" onClick={() => void save()} data-testid="ec-save">{t('common.save')}</Button>
     </Modal>
   )
 }

@@ -945,6 +945,7 @@ export interface components {
              * @example invoice
              * @example credit_note
              * @example purchase_receipt
+             * @example purchase_return
              * @example order
              * @example order_transition
              * @example payment
@@ -960,7 +961,7 @@ export interface components {
             opType: "create" | "update" | "void";
             schemaVersion: number;
             /** @description Shape depends on entityType; the first matching schema documents it. */
-            payload: components["schemas"]["ProductPayload"] | components["schemas"]["PriceVersionPayload"] | components["schemas"]["PartyPayload"] | components["schemas"]["PartyMergePayload"] | components["schemas"]["StockMovementPayload"] | components["schemas"]["InvoicePayload"] | components["schemas"]["CreditNotePayload"] | components["schemas"]["PurchaseReceiptPayload"] | components["schemas"]["OrderPayload"] | components["schemas"]["OrderTransitionPayload"] | components["schemas"]["PaymentPayload"] | components["schemas"]["KhataEntryPayload"] | components["schemas"]["ShiftPayload"] | components["schemas"]["ShiftClosePayload"];
+            payload: components["schemas"]["ProductPayload"] | components["schemas"]["PriceVersionPayload"] | components["schemas"]["PartyPayload"] | components["schemas"]["PartyMergePayload"] | components["schemas"]["StockMovementPayload"] | components["schemas"]["InvoicePayload"] | components["schemas"]["CreditNotePayload"] | components["schemas"]["PurchaseReceiptPayload"] | components["schemas"]["PurchaseReturnPayload"] | components["schemas"]["OrderPayload"] | components["schemas"]["OrderTransitionPayload"] | components["schemas"]["PaymentPayload"] | components["schemas"]["KhataEntryPayload"] | components["schemas"]["ShiftPayload"] | components["schemas"]["ShiftClosePayload"];
         };
         UploadRequest: {
             operations: components["schemas"]["Operation"][];
@@ -1763,6 +1764,32 @@ export interface components {
             totalPaise: number;
             lines?: components["schemas"]["PurchaseLine"][];
         };
+        /**
+         * @description entityType purchase_return, create only: goods sent back to the supplier (ADR 0021). The stock leaves as one
+         *     stock_movement (reason purchase_return) per line. What it is worth is either a `khata_entry` debit on the
+         *     supplier or a `payment` (direction in) carrying `purchaseReturnId`. Only a reused number is rejected; a wrong
+         *     total, a missing approval and more returned than received are applied and flagged.
+         */
+        PurchaseReturnPayload: {
+            /** @description Device-scoped, e.g. A1R-26-27 */
+            series: string;
+            /** Format: int64 */
+            number: number;
+            /**
+             * Format: uuid
+             * @description The purchase_receipt the goods came in with
+             */
+            receiptId: string;
+            /** Format: uuid */
+            supplierId?: string | null;
+            /** Format: date */
+            returnDate: string;
+            reason: string;
+            /** Format: int64 */
+            totalPaise: number;
+            lines?: components["schemas"]["PurchaseLine"][];
+            approval?: components["schemas"]["Approval"];
+        };
         PurchaseLine: {
             /** Format: uuid */
             productId: string;
@@ -1817,6 +1844,18 @@ export interface components {
             /** Format: int64 */
             amountPaise: number;
             reference?: string;
+            /**
+             * Format: uuid
+             * @description Money the supplier gave back for goods returned to them.
+             */
+            purchaseReturnId?: string;
+            /**
+             * Format: uuid
+             * @description Cancels this earlier payment. Same party, bill, mode and amount, opposite direction, and only once
+             *     (`reversal_mismatch`, `already_reversed`, both rejected). Without a valid approval it applies and is flagged.
+             */
+            reversesId?: string;
+            approval?: components["schemas"]["Approval"];
             /** Format: date-time */
             occurredAt?: string;
         };
@@ -1835,6 +1874,12 @@ export interface components {
             /** Format: uuid */
             refId?: string;
             note?: string;
+            /**
+             * Format: uuid
+             * @description Cancels this earlier entry. Same party and amount, opposite direction, and only once (see PaymentPayload).
+             */
+            reversesId?: string;
+            approval?: components["schemas"]["Approval"];
             /** Format: date-time */
             occurredAt?: string;
         };

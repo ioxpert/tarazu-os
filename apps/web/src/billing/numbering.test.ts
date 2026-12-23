@@ -38,6 +38,7 @@ describe('series and labels', () => {
     expect(creditNoteSeries({ deviceId: DEVICE }, '2026-27')).toBe('A1B2C3D4-CN-2026-27')
     expect(documentLabel('A1B2C3D4-2026-27', 17)).toBe('A1B2C3D4/2026-27/17')
     expect(documentLabel('A1B2C3D4-CN-2026-27', 3)).toBe('A1B2C3D4/CN/2026-27/3')
+    expect(documentLabel('A1B2C3D4-RT-2026-27', 3)).toBe('A1B2C3D4/RT/2026-27/3')
     expect(documentLabel('C1-2026-27', 5)).toBe('C1-2026-27/5')
   })
 })

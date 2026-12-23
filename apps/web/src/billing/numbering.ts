@@ -29,26 +29,27 @@ export interface SeriesOwner {
 }
 
 /**
- * Stored series. With a code: 'A1-26-27', 'A1C-26-27' (credit note), 'A1P-26-27' (purchase), which keeps every document
+ * Stored series. With a code: 'A1-26-27', 'A1C-26-27' (credit note), 'A1P-26-27' (purchase), 'A1R-26-27' (return to the supplier), which keeps every document
  * number within the 16 characters GST allows (ADR 0020). Without one, the older 'A1B2C3D4-2026-27' form, so billing
  * never stops.
  */
-function seriesFor(owner: SeriesOwner, fy: string, short: '' | 'C' | 'P', long: '' | 'CN-' | 'PR-'): string {
+function seriesFor(owner: SeriesOwner, fy: string, short: '' | 'C' | 'P' | 'R', long: '' | 'CN-' | 'PR-' | 'RT-'): string {
   return owner.deviceCode ? `${owner.deviceCode}${short}-${fy.slice(2)}` : `${seriesPrefix(owner.deviceId)}-${long}${fy}`
 }
 
 export const invoiceSeries = (owner: SeriesOwner, fy: string): string => seriesFor(owner, fy, '', '')
 export const creditNoteSeries = (owner: SeriesOwner, fy: string): string => seriesFor(owner, fy, 'C', 'CN-')
 export const purchaseSeries = (owner: SeriesOwner, fy: string): string => seriesFor(owner, fy, 'P', 'PR-')
+export const purchaseReturnSeries = (owner: SeriesOwner, fy: string): string => seriesFor(owner, fy, 'R', 'RT-')
 
 /**
  * Display label: 'A1-26-27' + 17 -> 'A1/26-27/17'. Older series keep the label they were issued with:
  * 'A1B2C3D4-CN-2026-27' -> 'A1B2C3D4/CN/2026-27/17'.
  */
 export function documentLabel(series: string, number: number): string {
-  const short = /^([A-Z]\d{1,2}[CP]?)-(\d{2}-\d{2})$/.exec(series)
+  const short = /^([A-Z]\d{1,2}[CPR]?)-(\d{2}-\d{2})$/.exec(series)
   if (short) return `${short[1]}/${short[2]}/${number}`
-  const m = /^([0-9A-Z]{8})-(CN-|PR-)?(\d{4}-\d{2})$/.exec(series)
+  const m = /^([0-9A-Z]{8})-(CN-|PR-|RT-)?(\d{4}-\d{2})$/.exec(series)
   if (!m) return `${series}/${number}`
   return `${m[1]}/${m[2] ? m[2].replace('-', '/') : ''}${m[3]}/${number}`
 }

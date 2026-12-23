@@ -142,7 +142,7 @@ export default function ReportsScreen() {
                           <span className="row-title">{t(`reports.kind.${e.kind}`)}{e.partyName ? ` · ${e.partyName}` : ''}</span>
                           <span className="muted">{istTime(e.at)}{e.mode ? ` · ${t(`history.mode.${e.mode}`, { defaultValue: e.mode })}` : ''}</span>
                         </span>
-                        <strong className="num">{e.kind === 'return' || e.kind === 'supplier_payment' || e.kind === 'purchase' ? '−' : ''}{money(e.amountPaise)}</strong>
+                        <strong className="num">{['return', 'supplier_payment', 'purchase', 'collection_cancelled'].includes(e.kind) ? '−' : ''}{money(e.amountPaise)}</strong>
                       </li>
                     ))}
                   </ul>

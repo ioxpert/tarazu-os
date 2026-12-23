@@ -14,6 +14,7 @@ async function removeKhata(tx: SyncTx, where: string, params: unknown[]): Promis
     params,
   )
   for (const k of rows) {
+    await removeKhata(tx, 'reverses_id = ?', [k.id]) // nothing left to cancel
     await run(tx, adjustKhataBalance(k.tenant_id, k.party_id, k.direction === 'debit' ? -Number(k.amount_paise) : Number(k.amount_paise)))
     await tx.execute('DELETE FROM khata_entry WHERE id = ?', [k.id])
   }
@@ -55,10 +56,14 @@ export async function removeLocalDocument(tx: SyncTx, entityType: string, entity
     case 'credit_note':
       return removeLines(tx, 'credit_note', entityId, -1)
     case 'purchase_receipt':
+      for (const r of await tx.getAll<{ id: string }>('SELECT id FROM purchase_return WHERE receipt_id = ?', [entityId])) await removeLocalDocument(tx, 'purchase_return', r.id)
       return removeLines(tx, 'purchase_receipt', entityId, -1)
+    case 'purchase_return':
+      await tx.execute('DELETE FROM payment WHERE purchase_return_id = ?', [entityId])
+      return removeLines(tx, 'purchase_return', entityId, 1)
     case 'payment':
       await removeKhata(tx, "ref_type = 'payment' AND ref_id = ?", [entityId])
-      await tx.execute('DELETE FROM payment WHERE id = ?', [entityId])
+      await tx.execute('DELETE FROM payment WHERE id = ? OR reverses_id = ?', [entityId, entityId])
       return
     case 'khata_entry':
       return removeKhata(tx, 'id = ?', [entityId])
@@ -67,7 +72,7 @@ export async function removeLocalDocument(tx: SyncTx, entityType: string, entity
 
 /** A new number sent for a refused document, kept until the server is known to have taken or refused it. */
 export interface PendingNumber {
-  entityType: 'invoice' | 'credit_note' | 'purchase_receipt'
+  entityType: 'invoice' | 'credit_note' | 'purchase_receipt' | 'purchase_return'
   entityId: string
   series: string
   number: number
@@ -77,6 +82,6 @@ export const renumberKey = (operationId: string): string => `renumber:${operatio
 
 /** The number a document has in the books: show it here. */
 export async function showNumber(tx: SyncTx, d: { entityType: string; entityId: string; series: string; number: number }): Promise<void> {
-  if (!['invoice', 'credit_note', 'purchase_receipt'].includes(d.entityType)) return
+  if (!['invoice', 'credit_note', 'purchase_receipt', 'purchase_return'].includes(d.entityType)) return
   await tx.execute(`UPDATE ${d.entityType} SET series = ?, number = ? WHERE id = ?`, [d.series, d.number, d.entityId])
 }

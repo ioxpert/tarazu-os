@@ -79,7 +79,7 @@ function Routes() {
       if (route.segments[1] === 'new') return <ItemFormScreen />
       if (route.segments[1] === 'item' && route.segments[3] === 'edit') return <ItemFormScreen key={route.segments[2]} editId={route.segments[2]} />
       if (route.segments[1] === 'item') return <ItemDetailScreen />
-      if (['in', 'purchases', 'suppliers', 'supplier'].includes(route.segments[1] ?? '')) return <PurchaseRoutes />
+      if (['in', 'purchases', 'purchase', 'suppliers', 'supplier'].includes(route.segments[1] ?? '')) return <PurchaseRoutes />
       return <StockScreen />
     case 'khata': return <KhataScreen />
     case 'history': return <HistoryScreen />

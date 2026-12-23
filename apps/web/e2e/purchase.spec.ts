@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { goOffline, queuedOps, readyHome, sellFirstResult, sql, typeKeypad, waitForOfflineReady } from './helpers'
+import { cacheOwnerPin, goOffline, queuedOps, readyHome, sellFirstResult, sql, typeKeypad, waitForOfflineReady } from './helpers'
 
 async function addLine(page: Page, search: string, qty: string, cost?: string) {
   await page.getByTestId('pu-search').fill(search)
@@ -67,6 +67,57 @@ test.describe('purchase and stock-in', () => {
     await page.getByTestId('pay-confirm').click()
     await expect(page.getByTestId('supplier-balance')).toContainText('you owe ₹360')
     await expect(page.getByTestId('statement-line')).toHaveCount(2)
+  })
+
+  test('offline: send items back off what I owe, then edit the supplier', async ({ page, context }) => {
+    await readyHome(page)
+    await cacheOwnerPin(page)
+    await waitForOfflineReady(page)
+    await goOffline(context)
+    await page.goto('/#/stock/in')
+    await page.getByTestId('supplier-chip').click()
+    await page.getByTestId('supplier-search').fill('Agarwal')
+    await page.getByTestId('create-supplier').click()
+    await addLine(page, 'parle g', '24', '40')
+    await page.getByTestId('pu-save').click()
+    await typeKeypad(page, '900')
+    await page.getByTestId('pn-confirm').click()
+
+    await page.getByTestId('purchase-row').click()
+    await page.getByTestId('return-items').click()
+    await page.getByTestId('pr-qty').fill('25')
+    await expect(page.getByTestId('pr-too-much')).toBeVisible()
+    await page.getByTestId('pr-qty').fill('4')
+    await expect(page.getByTestId('pr-total')).toHaveText('₹160')
+    await expect(page.getByTestId('pr-save')).toBeDisabled() // no reason yet
+    await page.getByTestId('pr-reason').fill('Damaged')
+    await page.getByTestId('pr-save').click()
+    await typeKeypad(page, '1234')
+    await page.getByTestId('approval-confirm').click()
+    await expect(page.getByTestId('sent-back')).toContainText('₹160')
+    await expect(page.getByTestId('sent-back-balance')).toContainText('they owe you ₹100') // owed 60, sent back 160
+    await expect(page.getByTestId('purchase-line')).toContainText('returned 4 pkt')
+    const ops = await queuedOps(page)
+    expect(ops.find((o) => o.entity_type === 'purchase_return')!.payload).toMatchObject({ totalPaise: 16_000, reason: 'Damaged' })
+
+    await page.goto('/#/stock/suppliers')
+    await page.getByTestId('supplier-row').click()
+    await expect(page.getByTestId('supplier-balance')).toContainText('they owe you ₹100')
+    await expect(page.getByTestId('statement-line').first()).toContainText('Sent back')
+    await page.getByTestId('edit-supplier').click()
+    await expect(page.getByTestId('ec-limit')).toHaveCount(0)
+    await page.getByTestId('ec-phone').fill('12345')
+    await page.getByTestId('ec-save').click()
+    await expect(page.getByText('Enter a 10 digit mobile number.')).toBeVisible()
+    await page.getByTestId('ec-phone').fill('98765 43210')
+    await page.getByTestId('ec-name').fill('Agarwal Traders')
+    await page.getByTestId('ec-save').click()
+    await expect(page.getByRole('heading', { name: 'Agarwal Traders' })).toBeVisible()
+    const edits = (await queuedOps(page)).filter((o) => o.entity_type === 'party' && o.op_type === 'update').map((o) => o.payload)
+    expect(edits).toEqual([{ name: 'Agarwal Traders', phone: '9876543210' }])
+    await page.goto('/#/stock/suppliers')
+    await expect(page.getByTestId('supplier-row')).toContainText('Agarwal Traders')
+    await expect(page.getByTestId('supplier-row')).toContainText('9876543210')
   })
 
   test('market purchase paid in full needs no supplier; selling below cost is warned', async ({ page }) => {

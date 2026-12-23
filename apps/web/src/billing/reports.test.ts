@@ -31,7 +31,7 @@ async function world() {
   sqlite.exec(`INSERT INTO party (id, tenant_id, name, phone, party_type, active) VALUES ('${PARTY.id}', '${IDENTITY.tenantId}', 'Ramesh', '9876543210', 'customer', 1)`)
   let now = T0
   const writer = new OpLogWriter(db, { deviceId: IDENTITY.deviceId, storeId: IDENTITY.storeId }, () => now)
-  return { db, writer, at: (ms: number) => (now = ms) }
+  return { sqlite, db, writer, at: (ms: number) => (now = ms) }
 }
 type World = Awaited<ReturnType<typeof world>>
 
@@ -109,6 +109,9 @@ describe('summary and position', () => {
 
   it('reports what customers owe and items sold below zero stock', async () => {
     const w = await fixture()
+    // a supplier who owes the shop (goods sent back after paying) is not khata a customer owes
+    w.sqlite.exec(`INSERT INTO party (id, tenant_id, name, party_type, active) VALUES ('sup', '${IDENTITY.tenantId}', 'Agarwal', 'supplier', 1)`)
+    w.sqlite.exec(`INSERT INTO khata_balance (id, tenant_id, party_id, balance_paise) VALUES ('sup', '${IDENTITY.tenantId}', 'sup', 20000)`)
     const p = await position(w.db)
     expect(p.khataOutstandingPaise).toBe(10000)
     expect(p.oversoldItems).toBe(2) // nothing was stocked in the fixture

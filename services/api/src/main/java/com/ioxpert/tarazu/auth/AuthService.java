@@ -17,6 +17,7 @@ import com.ioxpert.tarazu.identity.AuditLog;
 import com.ioxpert.tarazu.identity.ContactDirectory;
 import com.ioxpert.tarazu.identity.ContactDirectory.Channel;
 import com.ioxpert.tarazu.tenancy.ApiException;
+import com.ioxpert.tarazu.tenancy.ClientAddress;
 import com.ioxpert.tarazu.tenancy.TenantId;
 import com.ioxpert.tarazu.tenancy.TenantSession;
 import com.ioxpert.tarazu.tenancy.UuidV7;
@@ -108,7 +109,7 @@ class AuthService {
 
 	// ---------- signup ----------
 
-	SignupStarted startSignup(String ownerName, String businessName, String email, String phone) {
+	SignupStarted startSignup(String ownerName, String businessName, String email, String phone, String address) {
 		requireConfigured();
 		String emailN = ContactDirectory.normaliseEmail(email);
 		String phoneN = ContactDirectory.normalisePhone(phone);
@@ -147,7 +148,7 @@ class AuthService {
 		for (Channel c : required) {
 			String contact = c == Channel.EMAIL ? emailN : phoneN;
 			requireSender(c);
-			if (!throttle(c, contact)) {
+			if (!throttle(c, contact, address)) {
 				throw tooMany();
 			}
 			if (inTx(() -> contacts.lookup(c, contact)).isPresent()) {
@@ -177,37 +178,38 @@ class AuthService {
 		return new SignupStarted(tenantId + "." + signupId, infos);
 	}
 
-	void resendSignup(String token, String channelWire) {
+	void resendSignup(String token, String channelWire, String address) {
 		requireConfigured();
 		UUID[] ids = parse(token);
 		Channel channel = channelOf(channelWire);
-		List<Pending> toSend = new ArrayList<>();
-		String[] contactHolder = new String[1];
-		tx.executeWithoutResult(s -> {
-			tenantSession.bind(new TenantId(ids[0]));
-			var row = jdbc.sql("SELECT email, phone, required_channels, status, expires_at > now() AS live FROM signup_request WHERE id = :id FOR UPDATE")
-					.param("id", ids[1]).query((rs, n) -> Map.of("email", String.valueOf(rs.getString("email")), "phone", String.valueOf(rs.getString("phone")),
-							"required", String.join(",", (String[]) rs.getArray("required_channels").getArray()), "status", rs.getString("status"),
-							"live", String.valueOf(rs.getBoolean("live"))))
-					.optional().orElseThrow(() -> ApiException.notFound("signup_not_found", "Unknown or expired sign-up"));
-			if (!"pending".equals(row.get("status")) || !"true".equals(row.get("live"))) {
-				throw ApiException.conflict("signup_closed", "This sign-up is finished or expired; start again");
-			}
-			if (!List.of(row.get("required").split(",")).contains(channel.wire())) {
-				throw ApiException.badRequest("channel_not_required", "That channel is not part of this sign-up");
-			}
-			contactHolder[0] = row.get(channel.wire());
-			Instant latest = jdbc.sql("SELECT max(created_at) FROM otp_challenge WHERE signup_id = :s AND channel = :c")
-					.param("s", ids[1]).param("c", channel.wire()).query(java.sql.Timestamp.class).optional().map(java.sql.Timestamp::toInstant).orElse(null);
-			if (latest != null && latest.plusSeconds(settings.resendSeconds()).isAfter(Instant.now())) {
-				throw new ApiException(org.springframework.http.HttpStatus.TOO_MANY_REQUESTS, "resend_too_soon", "Wait a moment before asking for another code");
-			}
-			toSend.add(newChallenge(ids[0], "signup", channel, contactHolder[0], ids[1], null, new ArrayList<>()));
-		});
-		if (!throttle(channel, contactHolder[0])) {
+		// limits come before the new code: making one ends the old one, which must keep working when this request is refused
+		String contact = inTx(() -> resendContact(ids, channel));
+		if (!throttle(channel, contact, address)) {
 			throw tooMany();
 		}
-		deliver(toSend);
+		deliver(List.of(inTx(() -> newChallenge(ids[0], "signup", channel, resendContact(ids, channel), ids[1], null, new ArrayList<>()))));
+	}
+
+	/** The contact to send another code to, or the reason there is none. Binds the tenant and locks the sign-up. */
+	private String resendContact(UUID[] ids, Channel channel) {
+		tenantSession.bind(new TenantId(ids[0]));
+		var row = jdbc.sql("SELECT email, phone, required_channels, status, expires_at > now() AS live FROM signup_request WHERE id = :id FOR UPDATE")
+				.param("id", ids[1]).query((rs, n) -> Map.of("email", String.valueOf(rs.getString("email")), "phone", String.valueOf(rs.getString("phone")),
+						"required", String.join(",", (String[]) rs.getArray("required_channels").getArray()), "status", rs.getString("status"),
+						"live", String.valueOf(rs.getBoolean("live"))))
+				.optional().orElseThrow(() -> ApiException.notFound("signup_not_found", "Unknown or expired sign-up"));
+		if (!"pending".equals(row.get("status")) || !"true".equals(row.get("live"))) {
+			throw ApiException.conflict("signup_closed", "This sign-up is finished or expired; start again");
+		}
+		if (!List.of(row.get("required").split(",")).contains(channel.wire())) {
+			throw ApiException.badRequest("channel_not_required", "That channel is not part of this sign-up");
+		}
+		Instant latest = jdbc.sql("SELECT max(created_at) FROM otp_challenge WHERE signup_id = :s AND channel = :c")
+				.param("s", ids[1]).param("c", channel.wire()).query(java.sql.Timestamp.class).optional().map(java.sql.Timestamp::toInstant).orElse(null);
+		if (latest != null && latest.plusSeconds(settings.resendSeconds()).isAfter(Instant.now())) {
+			throw new ApiException(org.springframework.http.HttpStatus.TOO_MANY_REQUESTS, "resend_too_soon", "Wait a moment before asking for another code");
+		}
+		return row.get(channel.wire());
 	}
 
 	SignupProgress verifySignup(String token, String channelWire, String code) {
@@ -281,7 +283,7 @@ class AuthService {
 
 	// ---------- login ----------
 
-	LoginStarted startLogin(String channelWire, String contactRaw) {
+	LoginStarted startLogin(String channelWire, String contactRaw, String address) {
 		requireConfigured();
 		Channel channel = channelOf(channelWire);
 		if (!settings.channels().contains(channel)) {
@@ -292,7 +294,7 @@ class AuthService {
 			throw ApiException.badRequest("invalid_contact", "That " + channel.wire() + " is not valid");
 		}
 		requireSender(channel);
-		if (!throttle(channel, contact)) {
+		if (!throttle(channel, contact, address)) {
 			throw tooMany();
 		}
 		Instant expires = Instant.now().plus(settings.ttlMinutes(), ChronoUnit.MINUTES);
@@ -452,8 +454,13 @@ class AuthService {
 		}
 	}
 
-	private boolean throttle(Channel channel, String contact) {
-		return Boolean.TRUE.equals(tx.execute(s -> contacts.allowOtpRequest(channel, contact, settings.maxPerHour(), 60)));
+	/** Address first (for IPv6 its wider network too), then overall, then contact: whoever is stopped by one limit uses up nothing of the next. */
+	private boolean throttle(Channel channel, String contact, String address) {
+		String wider = ClientAddress.widerNetwork(address);
+		return Boolean.TRUE.equals(tx.execute(s -> contacts.hit("otp-address", address, settings.maxPerAddress(), 60)
+				&& (wider == null || contacts.hit("otp-address", wider, settings.maxPerAddress() * ClientAddress.WIDER_FACTOR, 60))
+				&& contacts.hit("otp-overall", "all", settings.maxOverall(), 60)
+				&& contacts.allowOtpRequest(channel, contact, settings.maxPerHour(), 60)));
 	}
 
 	private <T> T inTx(Supplier<T> work) {
@@ -475,7 +482,7 @@ class AuthService {
 	}
 
 	private static ApiException tooMany() {
-		return new ApiException(org.springframework.http.HttpStatus.TOO_MANY_REQUESTS, "too_many_requests", "Too many codes requested for this contact; try again later");
+		return new ApiException(org.springframework.http.HttpStatus.TOO_MANY_REQUESTS, "too_many_requests", "Too many codes requested; try again in an hour");
 	}
 
 	private static ApiException tooManyAttempts() {

@@ -29,6 +29,7 @@ const GstSummaryScreen = lazy(() => import('./ui/GstSummary'))
 const ShiftScreen = lazy(() => import('./ui/Shift'))
 const IssuesScreen = lazy(() => import('./ui/Issues'))
 const SettingsScreen = lazy(() => import('./ui/Settings'))
+const DataLostScreen = lazy(() => import('./ui/DataLost'))
 const SetupScreen = lazy(() => import('./ui/Setup'))
 const Welcome = lazy(() => import('./ui/Welcome'))
 // Sign-up / sign-in with a one-time code (registers this phone and stores its sync config) and the owner PIN.
@@ -58,6 +59,7 @@ function Routes() {
   const first = route.segments[0] ?? ''
 
   if (app.status === 'no_config') return <FirstRun />
+  if (app.status === 'data_lost') return <DataLostScreen />
   if (app.status === 'starting') return <p role="status" style={{ padding: 16 }}>{t('common.loading')}</p>
   if (app.status === 'error') return <div style={{ padding: 16 }}><Banner kind="error">{t('app.startFailed')}</Banner></div>
 

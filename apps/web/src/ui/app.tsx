@@ -10,15 +10,18 @@ import { loadCatalogue, loadPopularity } from '../catalogue/repo'
 import { CatalogueIndex } from '../catalogue/search'
 import type { CatalogueItem } from '../catalogue/types'
 import { adoptDeviceCode, hasSyncConfig, loadSyncConfig, type SyncConfig } from '../sync/config'
+import { DataLostError } from '../sync/dataLoss'
 import type { SyncRuntime } from '../sync/runtime'
 import type { LocalDb } from '../sync/schemaDb'
 import { refreshApprovers } from './refresh'
 
-export type AppStatus = 'no_config' | 'starting' | 'ready' | 'error'
+export type AppStatus = 'no_config' | 'starting' | 'ready' | 'error' | 'data_lost'
 
 export interface AppValue {
   status: AppStatus
   error: string | null
+  /** With status 'data_lost': the counter whose records are gone. */
+  lostDeviceId: string | null
   rt: SyncRuntime | null
   db: LocalDb | null
   config: SyncConfig | null
@@ -95,6 +98,7 @@ async function refreshFromServer(rt: SyncRuntime, onProfile: (p: MerchantProfile
 export function AppProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<AppStatus>(hasSyncConfig() ? 'starting' : 'no_config')
   const [error, setError] = useState<string | null>(null)
+  const [lostDeviceId, setLostDeviceId] = useState<string | null>(null)
   const [rt, setRt] = useState<SyncRuntime | null>(null)
   const [profile, setProfileState] = useState<MerchantProfile>(defaultProfile())
   const [policy, setPolicyState] = useState<BillingPolicy>(DEFAULT_POLICY)
@@ -169,6 +173,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
       })
       .catch((e: unknown) => {
         if (!live) return
+        if (e instanceof DataLostError) {
+          setLostDeviceId(e.deviceId)
+          return setStatus('data_lost')
+        }
         setError(e instanceof Error ? e.message : String(e))
         setStatus('error')
       })
@@ -230,6 +238,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     () => ({
       status,
       error,
+      lostDeviceId,
       rt,
       db,
       config,
@@ -247,7 +256,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }),
     // indexVersion makes consumers re-read the (mutable) index after an upsert
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [index, status, error, rt, db, config, profile, policy, rules, items, popularity, hasCatalogue, reload, reloadItems, setProfile, indexVersion],
+    [index, status, error, lostDeviceId, rt, db, config, profile, policy, rules, items, popularity, hasCatalogue, reload, reloadItems, setProfile, indexVersion],
   )
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }

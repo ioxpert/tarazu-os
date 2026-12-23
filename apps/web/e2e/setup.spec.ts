@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { pickPack, sellFirstResult, sql } from './helpers'
+import { DEVICE, pickPack, readyHome, sellFirstResult, sql } from './helpers'
 
 // page.route cannot see requests a service worker handles, and these tests answer the API themselves
 test.use({ serviceWorkers: 'block' })
@@ -20,7 +20,10 @@ async function fakeApi(page: Page) {
     if (path === 'POST /v1/auth/signup/start') return json({ signupToken: 't', challenges: [{ channel: 'phone', sentTo: '+91*******10', expiresAt: later(), resendAfter: later() }] }, 202)
     if (path === 'POST /v1/auth/signup/verify')
       return json({ status: 'completed', remainingChannels: [], businessId: TENANT, storeId: STORE, session: { token: 'tzs.e2e', expiresAt: later(), tenantId: TENANT, userId: USER, roles: ['owner'] } })
-    if (path.startsWith('PUT /v1/identity/devices/')) return json({ id: path.split('/').pop(), storeId: STORE, label: 'This device', token: `tzd.${TENANT}.d.s` }, 201)
+    if (path === 'POST /v1/auth/login/start') return json({ challengeToken: 'c', expiresAt: later(), resendAfter: later() }, 202)
+    if (path === 'POST /v1/auth/login/verify') return json({ token: 'tzs.e2e', expiresAt: later(), tenantId: TENANT, userId: USER, roles: ['owner'] })
+    if (path === 'GET /v1/identity/stores') return json([{ id: STORE, name: 'Main' }])
+    if (path.startsWith('PUT /v1/identity/devices/')) return json({ id: path.split('/').pop(), storeId: STORE, label: 'This device', code: 'A2', token: `tzd.${TENANT}.d.s` }, 201)
     if (path === `PUT /v1/identity/users/${USER}/pin` || path === 'POST /v1/auth/logout') return route.fulfill({ status: 204 })
     return json({ code: 'unavailable' }, 503)
   })
@@ -60,5 +63,59 @@ test.describe('a new shop', () => {
     await fakeApi(page)
     await page.getByRole('button', { name: 'Try again' }).click()
     await expect(page.getByLabel('Your name')).toBeVisible()
+  })
+})
+
+test.describe('a phone that lost its data', () => {
+  /** What a browser does under storage pressure: the database goes, the small settings stay. */
+  async function wipeDatabase(page: Page) {
+    await page.route('**/blank', (route) => route.fulfill({ contentType: 'text/html', body: '<p>blank</p>' }))
+    await page.goto('/blank')
+    await expect
+      .poll(() =>
+        page.evaluate(async () => {
+          const root = (await navigator.storage.getDirectory()) as FileSystemDirectoryHandle & { keys(): AsyncIterable<string> }
+          const names: string[] = []
+          for await (const n of root.keys()) names.push(n)
+          for (const n of names) await root.removeEntry(n, { recursive: true }).catch(() => undefined)
+          let left = 0
+          for await (const n of root.keys()) if (n) left++
+          return left
+        }),
+      )
+      .toBe(0)
+  }
+
+  test('aWipedPhoneCannotSellAndSignsInAsANewCounter', async ({ page }) => {
+    const calls = await fakeApi(page)
+    await readyHome(page)
+    await sellFirstResult(page, 'parle g')
+    await wipeDatabase(page)
+    calls.length = 0
+
+    await page.goto('/#/bill')
+    await expect(page.getByTestId('data-lost-screen')).toBeVisible({ timeout: 30_000 })
+    await expect(page.getByTestId('bill-screen')).toHaveCount(0)
+    // closing the app here changes nothing
+    await page.reload()
+    await expect(page.getByTestId('data-lost-screen')).toBeVisible({ timeout: 30_000 })
+    expect(calls, 'nothing was sent').toEqual([])
+
+    await page.getByTestId('data-lost-signin').click()
+    await page.getByLabel(/phone/i).first().fill('9876543210')
+    await page.getByRole('button', { name: 'Send code' }).click()
+    await page.getByLabel('6-digit code', { exact: true }).fill('123456')
+    await page.getByRole('button', { name: 'Sign in' }).click()
+    await page.getByLabel(/^Owner PIN/).fill('482915')
+    await page.getByLabel('Enter the PIN again').fill('482915')
+    await page.getByRole('button', { name: 'Save PIN' }).click()
+
+    await expect(page.getByTestId('onboarding-screen')).toBeVisible({ timeout: 30_000 })
+    const config = await page.evaluate(() => JSON.parse(localStorage.getItem('tarazu.sync.config')!) as { deviceId: string; deviceCode: string; dbMarked: boolean })
+    expect(config.deviceId).not.toBe(DEVICE.deviceId)
+    expect(config).toMatchObject({ deviceCode: 'A2', dbMarked: true })
+    await pickPack(page)
+    await sellFirstResult(page, 'parle g')
+    expect((await sql<{ series: string }>(page, 'SELECT series FROM invoice'))[0].series).toMatch(/^A2/)
   })
 })

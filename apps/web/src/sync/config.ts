@@ -17,9 +17,12 @@ export interface SyncConfig {
   actorUserId?: string | null
   /** Short counter code from the server, e.g. 'A1'; absent on a counter set up before codes existed (ADR 0020). */
   deviceCode?: string
+  /** This counter's database exists on this phone (see dataLoss.ts). Set with it, never without. */
+  dbMarked?: boolean
 }
 
 const KEY = 'tarazu.sync.config'
+const DB_KEY = 'tarazu.sync.db'
 
 export function loadSyncConfig(): SyncConfig | null {
   try {
@@ -47,6 +50,29 @@ export function clearSyncConfig(): void {
   } catch {
     // storage unavailable: nothing to clear
   }
+}
+
+/** File name of the local database. */
+export function databaseFile(): string {
+  try {
+    return localStorage.getItem(DB_KEY) ?? 'tarazu.db'
+  } catch {
+    return 'tarazu.db'
+  }
+}
+
+/**
+ * Forgets this counter, so the next sign-in registers a new one, with its own counter code and an empty database of its
+ * own. The old file is left where it is: it may hold sales that never reached the server. Only the counter found lost is
+ * forgotten: when another tab has already set up a new one, that one stays and this returns false.
+ */
+export function startOnFreshDatabase(lostDeviceId: string | null): boolean {
+  const current = loadSyncConfig()
+  if (!current) return true
+  if (current.deviceId !== lostDeviceId) return false
+  localStorage.setItem(DB_KEY, `tarazu-${crypto.randomUUID()}.db`)
+  clearSyncConfig()
+  return true
 }
 
 export function hasSyncConfig(): boolean {

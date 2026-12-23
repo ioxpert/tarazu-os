@@ -107,10 +107,19 @@ public class ContactDirectory {
 				.query((rs, n) -> new Owner(rs.getObject("tenant_id", UUID.class), rs.getObject("user_id", UUID.class))).optional();
 	}
 
+	/** Counts one attempt under a keyed hash (an address, or the whole deployment); false when it exceeded {@code max}. */
+	public boolean hit(String purpose, String data, int max, int windowMinutes) {
+		return hit(keyedHash(purpose, data), max, windowMinutes);
+	}
+
 	/** Counts one OTP request against the contact; false when it exceeded {@code max} within {@code windowMinutes}. */
 	public boolean allowOtpRequest(Channel channel, String normalised, int max, int windowMinutes) {
+		return hit(hash(channel, normalised), max, windowMinutes);
+	}
+
+	private boolean hit(byte[] key, int max, int windowMinutes) {
 		return Boolean.TRUE.equals(jdbc.sql("SELECT otp_throttle_hit(:h, :max, make_interval(mins => :w))")
-				.param("h", hash(channel, normalised)).param("max", max).param("w", windowMinutes)
+				.param("h", key).param("max", max).param("w", windowMinutes)
 				.query(Boolean.class).single());
 	}
 

@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 
+import com.ioxpert.tarazu.tenancy.ClientAddress;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
@@ -18,7 +19,7 @@ class PairingDirectory {
 	record Owner(UUID tenantId, UUID pairingId) {
 	}
 
-	private static final String THROTTLE_KEY = "all-redemptions";
+	private static final String OVERALL = "all-redemptions";
 
 	private final JdbcClient jdbc;
 	private final ContactDirectory keys;
@@ -47,16 +48,26 @@ class PairingDirectory {
 				.query((rs, n) -> new Owner(rs.getObject("tenant_id", UUID.class), rs.getObject("pairing_id", UUID.class))).optional();
 	}
 
-	/** Failed redemptions are counted across the whole deployment: a wrong guess maps to no row, so there is nothing per-code to count. */
-	boolean hasRoom(int max, int windowMinutes) {
-		return Boolean.TRUE.equals(jdbc.sql("SELECT otp_throttle_peek(:h, :max, make_interval(mins => :w))")
-				.param("h", keys.keyedHash("pairing-throttle", THROTTLE_KEY)).param("max", max).param("w", windowMinutes)
-				.query(Boolean.class).single());
+	/** Failed redemptions are counted by address and across the deployment: a wrong guess maps to no row, so there is nothing per code to count. */
+	boolean hasRoom(String address, int maxPerAddress, int maxOverall, int windowMinutes) {
+		String wider = ClientAddress.widerNetwork(address);
+		return peek("pairing-address", address, maxPerAddress, windowMinutes)
+				&& (wider == null || peek("pairing-address", wider, maxPerAddress * ClientAddress.WIDER_FACTOR, windowMinutes))
+				&& peek("pairing-throttle", OVERALL, maxOverall, windowMinutes);
 	}
 
-	void recordFailure(int max, int windowMinutes) {
-		jdbc.sql("SELECT otp_throttle_hit(:h, :max, make_interval(mins => :w))")
-				.param("h", keys.keyedHash("pairing-throttle", THROTTLE_KEY)).param("max", max).param("w", windowMinutes)
-				.query(Boolean.class).single();
+	void recordFailure(String address, int windowMinutes) {
+		keys.hit("pairing-address", address, Integer.MAX_VALUE, windowMinutes);
+		String wider = ClientAddress.widerNetwork(address);
+		if (wider != null) {
+			keys.hit("pairing-address", wider, Integer.MAX_VALUE, windowMinutes);
+		}
+		keys.hit("pairing-throttle", OVERALL, Integer.MAX_VALUE, windowMinutes);
+	}
+
+	private boolean peek(String purpose, String data, int max, int windowMinutes) {
+		return Boolean.TRUE.equals(jdbc.sql("SELECT otp_throttle_peek(:h, :max, make_interval(mins => :w))")
+				.param("h", keys.keyedHash(purpose, data)).param("max", max).param("w", windowMinutes)
+				.query(Boolean.class).single());
 	}
 }

@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { qtyForAmount } from '../billing/byAmount'
+import { aboveMrp } from '../billing/mrp'
 import { priceCart } from '../billing/calc'
 import { holdBill, listHeld, discardHeld, resumeHeld, type HeldBill } from '../billing/hold'
-import { cartLineFromItem, loadCustomerRate } from '../billing/pricing'
+import { cartLineFromItem, loadCustomerRate, pickUnitPrice } from '../billing/pricing'
 import type { CartLine, Discount } from '../billing/types'
 import { formatQty, formatRupees, parseRupeesToPaise } from '../lib/numfmt'
 import { listCategories } from '../catalogue/repo'
@@ -12,7 +14,7 @@ import type { CatalogueItem, Unit } from '../catalogue/types'
 import { useApp } from './app'
 import { billStore, useBill } from './billStore'
 import { Banner, Button, Header, Keypad, Screen } from './components'
-import { Modal, todayIst, useWedgeScanner } from './common'
+import { AboveMrp, Modal, todayIst, useWedgeScanner } from './common'
 import { CustomerPicker } from './CustomerPicker'
 import { Icon } from './icons'
 import { navigate, redirect, useRoute } from './router'
@@ -254,9 +256,10 @@ export default function BillScreen() {
                       <button type="button" className="row-main bill-line-name" onClick={() => setEditing(l.lineId)} aria-label={t('bill.editLine', { name: nameOf(l) })}>
                         <div className="row-title">{nameOf(l)}</div>
                         <div className="muted">
-                          {formatQty(l.qtyMilli, l.unit)} × {formatRupees(l.unitPricePaise)}
+                          {formatQty(l.qtyMilli, l.baseUnit ?? l.unit)} × {formatRupees(l.unitPricePaise)}
                           {pl.discountPaise > 0 && ` − ${formatRupees(pl.discountPaise)}`}
                         </div>
+                        {l.mrpPaise != null && aboveMrp(l, pl) && <AboveMrp mrpPaise={l.mrpPaise} />}
                         {short && (
                           <span className="badge badge-warn">
                             <Icon name="warning" size={16} />
@@ -325,7 +328,7 @@ export default function BillScreen() {
         if (line) billStore.addLine(line, false)
         setNeedPrice(null)
       }} />}
-      {looseItem && <LooseQuantity item={looseItem} onClose={() => setLooseItem(null)} onQty={(q, u) => { const it = looseItem; setLooseItem(null); void addItem(it, q, u) }} />}
+      {looseItem && <LooseQuantity item={looseItem} customerId={bill.customer?.id ?? null} onClose={() => setLooseItem(null)} onQty={(q, u) => { const it = looseItem; setLooseItem(null); void addItem(it, q, u) }} />}
       {discountOpen && <BillDiscountModal current={bill.billDiscount} onClose={() => setDiscountOpen(false)} />}
     </Screen>
   )
@@ -365,22 +368,47 @@ function PricePrompt({ item, onPrice, onClose }: { item: CatalogueItem; onPrice:
   )
 }
 
-function LooseQuantity({ item, onQty, onClose }: { item: CatalogueItem; onQty: (qtyMilli: number, unit: Unit) => void; onClose: () => void }) {
+function LooseQuantity({ item, customerId, onQty, onClose }: { item: CatalogueItem; customerId: string | null; onQty: (qtyMilli: number, unit: Unit) => void; onClose: () => void }) {
   const { t } = useTranslation()
+  const app = useApp()
   const units = unitsOf(item.uom)
   const [unit, setUnit] = useState<Unit>(item.uom.base)
+  const [byAmount, setByAmount] = useState(false)
   const [text, setText] = useState('')
-  const milli = text ? safeMilli(item, unit, text) : null
+  // what this customer pays; not known until their own rate has been looked up
+  const [price, setPrice] = useState<number | null>(() => (customerId ? null : (pickUnitPrice(item, null)?.unitPricePaise ?? null)))
+  useEffect(() => {
+    if (!customerId || !app.db) return
+    let live = true
+    void loadCustomerRate(app.db, item.id, customerId, new Date()).then((rate) => live && setPrice(pickUnitPrice(item, rate)?.unitPricePaise ?? null))
+    return () => {
+      live = false
+    }
+  }, [app.db, customerId, item])
+
+  const milli = !text ? null : byAmount ? qtyForAmount(parseRupeesToPaise(text) ?? 0, price ?? 0) : safeMilli(item, unit, text)
+  // grams and millilitres read better than 0.417 kg
+  const small = item.uom.units.find((u) => u.qtyMilli === 1)?.unit
+  const shownIn = byAmount ? (milli && small && milli < 1000 ? small : item.uom.base) : unit
   return (
     <Modal title={t('bill.howMuch', { name: item.name })} onClose={onClose} testId="loose-qty">
       <div className="chips" role="group">
         {units.map((u) => (
-          <button type="button" key={u} className="chip" aria-pressed={unit === u} onClick={() => setUnit(u)}>{u}</button>
+          <button type="button" key={u} className="chip" aria-pressed={!byAmount && unit === u} onClick={() => { setByAmount(false); setUnit(u) }}>{u}</button>
         ))}
+        {!!price && (
+          <button type="button" className="chip" aria-pressed={byAmount} onClick={() => { setByAmount(true); setText('') }} data-testid="by-amount">{t('bill.byAmount')}</button>
+        )}
       </div>
-      <div className="input num" data-testid="qty-display">{text || ' '} {unit}</div>
+      <div className="input num" data-testid="qty-display">{byAmount ? `₹${text}` : `${text || ' '} ${unit}`}</div>
+      {byAmount && (
+        <>
+          <div className="total-big num" aria-live="polite" data-testid="amount-qty">{milli ? formatQty(fromBaseMilli(item.uom, shownIn, milli), shownIn) : '–'}</div>
+          {!item.taxInclusive && app.profile.gstMode === 'regular' && <p className="muted">{t('bill.amountBeforeTax')}</p>}
+        </>
+      )}
       <Keypad value={text} onChange={setText} decimal />
-      <Button variant="primary" disabled={!milli || milli <= 0} onClick={() => milli && onQty(milli, unit)} data-testid="qty-confirm">{t('bill.addToBill')}</Button>
+      <Button variant="primary" disabled={!milli || milli <= 0} onClick={() => milli && onQty(milli, shownIn)} data-testid="qty-confirm">{t('bill.addToBill')}</Button>
     </Modal>
   )
 }
@@ -396,6 +424,8 @@ function safeMilli(item: CatalogueItem, unit: Unit, text: string): number | null
 /** Quantity, unit, price and discount of one line. */
 function LineEditor({ line, item: current, onClose }: { line: CartLine; item: CatalogueItem | null; onClose: () => void }) {
   const { t } = useTranslation()
+  const app = useApp()
+  const bill = useBill()
   // an item whose unit was changed since it was added: the line is edited in the unit it carries
   const item = current && hasUnit(current.uom, line.unit) ? current : null
   const units = item ? unitsOf(item.uom) : [line.unit]
@@ -409,7 +439,7 @@ function LineEditor({ line, item: current, onClose }: { line: CartLine; item: Ca
   const value = field === 'qty' ? qty : field === 'price' ? price : dText
   const setValue = field === 'qty' ? setQty : field === 'price' ? setPrice : setDText
 
-  const save = () => {
+  const changes = (): Partial<CartLine> => {
     const patch: Partial<CartLine> = {}
     const milli = item ? safeMilli(item, unit, qty) : Math.round(Number(qty) * 1000)
     if (milli && milli > 0) patch.qtyMilli = milli
@@ -429,8 +459,22 @@ function LineEditor({ line, item: current, onClose }: { line: CartLine; item: Ca
       }
     }
     patch.discount = discount
-    billStore.updateLine(line.lineId, patch)
+    return patch
+  }
+  const save = () => {
+    billStore.updateLine(line.lineId, changes())
     onClose()
+  }
+
+  // priced as part of the bill, so a discount on the whole bill counts too
+  const overMrp = () => {
+    const lines = bill.lines.map((l) => (l.lineId === line.lineId ? { ...l, ...changes() } : l))
+    try {
+      const { lines: priced } = priceCart({ lines, billDiscount: bill.billDiscount }, { gstMode: app.profile.gstMode, rounding: app.profile.rounding, rules: app.rules, onDate: todayIst() })
+      return aboveMrp(line, priced[lines.findIndex((l) => l.lineId === line.lineId)])
+    } catch {
+      return false // half-typed figures
+    }
   }
 
   return (
@@ -459,6 +503,7 @@ function LineEditor({ line, item: current, onClose }: { line: CartLine; item: Ca
         </div>
       )}
       <div className="input num" data-testid="editor-display">{value || ' '}</div>
+      {line.mrpPaise != null && overMrp() && <AboveMrp mrpPaise={line.mrpPaise} />}
       <Keypad value={value} onChange={setValue} decimal />
       <Button variant="primary" onClick={save} data-testid="line-save">{t('common.done')}</Button>
     </Modal>

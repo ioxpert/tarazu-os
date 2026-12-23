@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { cacheOwnerPin, DEVICE, exec, goOffline, opTypes, queuedOps, readyHome, sellFirstResult, setProfile, sql, timings, typeKeypad, waitForOfflineReady } from './helpers'
 
 test.describe('offline billing', () => {
@@ -153,6 +153,83 @@ test.describe('offline billing', () => {
     expect(inv.doc_type).toBe('tax_invoice')
     expect(inv.subtotal_paise + inv.tax_paise + inv.round_off_paise).toBe(inv.total_paise)
   })
+})
+
+test.describe('loose items by amount', () => {
+  const loose = async (page: Page, query: string) => {
+    await page.goto('/#/bill')
+    await page.getByTestId('item-search').fill(query)
+    await page.getByTestId('item-card').first().click()
+    await expect(page.getByTestId('loose-qty')).toBeVisible()
+  }
+
+  test('twenty rupees of sugar: the weight shows while typing and the bill is twenty rupees', async ({ page }) => {
+    await readyHome(page)
+    await loose(page, 'sugar loose') // Rs 48 a kg
+    await page.getByTestId('by-amount').click()
+    await typeKeypad(page, '20')
+    await expect(page.getByTestId('amount-qty')).toHaveText('417 g')
+    await page.getByTestId('qty-confirm').click()
+    await expect(page.getByTestId('cart-line')).toContainText('0.417 kg × ₹48.00')
+    await expect(page.getByTestId('bill-total')).toHaveText('₹20')
+  })
+
+  test('a weight typed in grams reads right on the bill and the receipt', async ({ page }) => {
+    await readyHome(page)
+    await loose(page, 'sugar loose')
+    await page.getByTestId('loose-qty').getByRole('button', { name: 'g', exact: true }).click()
+    await typeKeypad(page, '250')
+    await page.getByTestId('qty-confirm').click()
+    await expect(page.getByTestId('cart-line')).toContainText('0.25 kg × ₹48.00')
+    await page.getByTestId('pay').click()
+    await page.getByTestId('complete-sale').click()
+    await expect(page.getByLabel('Receipt preview')).toContainText(/0.25 ?kg\s+48.00\s+12.00/)
+  })
+
+  test("a customer's own rate decides how much they get", async ({ page }) => {
+    await readyHome(page)
+    await page.goto('/#/bill')
+    await page.getByTestId('customer-chip').click()
+    await page.getByTestId('customer-search').fill('Ramesh')
+    await page.getByTestId('create-customer').click()
+    await expect(page.getByTestId('customer-chip')).toContainText('Ramesh')
+    await exec(page, `INSERT INTO price_version (id, product_id, party_id, price_type, amount_paise, effective_from) SELECT 'pv-own', p.id, c.id, 'customer', 4000, '2026-01-01T00:00:00.000Z' FROM product p, party c WHERE p.name = 'Sugar Loose' AND c.name = 'Ramesh'`)
+    await page.getByTestId('item-search').fill('sugar loose')
+    await page.getByTestId('item-card').first().click()
+    await page.getByTestId('by-amount').click()
+    await typeKeypad(page, '20')
+    await expect(page.getByTestId('amount-qty')).toHaveText('500 g')
+  })
+
+  test('an item without a price cannot be sold by amount', async ({ page }) => {
+    await readyHome(page)
+    await exec(page, `DELETE FROM price_version WHERE product_id IN (SELECT id FROM product WHERE name = 'Sugar Loose')`)
+    await page.reload()
+    await expect(page.getByTestId('home-screen')).toBeVisible()
+    await loose(page, 'sugar loose')
+    await expect(page.getByTestId('qty-confirm')).toBeVisible()
+    await expect(page.getByTestId('by-amount')).toHaveCount(0)
+  })
+})
+
+test('a price above the MRP is pointed out, and the sale can still be made', async ({ page }) => {
+  await readyHome(page)
+  await page.goto('/#/bill')
+  await page.getByTestId('item-search').fill('parle g')
+  await page.getByTestId('item-card').first().click() // MRP Rs 10
+  await expect(page.getByTestId('cart-line')).toBeVisible()
+  await expect(page.getByTestId('above-mrp')).toHaveCount(0)
+  await page.getByTestId('cart-line').getByRole('button', { name: /^Edit/ }).click()
+  const editor = page.getByTestId('line-editor')
+  await editor.getByRole('button', { name: /^Rate/ }).click()
+  for (let i = 0; i < 5; i++) await editor.getByRole('button', { name: 'Delete' }).click()
+  await typeKeypad(page, '12')
+  await expect(editor.getByTestId('above-mrp')).toContainText('Above MRP ₹10')
+  await page.getByTestId('line-save').click()
+  await expect(page.getByTestId('cart-line').getByTestId('above-mrp')).toBeVisible()
+  await page.getByTestId('pay').click()
+  await page.getByTestId('complete-sale').click()
+  await expect(page.getByTestId('sale-saved')).toBeVisible()
 })
 
 test.describe('GST rules from the server', () => {

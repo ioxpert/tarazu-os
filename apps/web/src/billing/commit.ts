@@ -108,7 +108,7 @@ function buildReceipt(input: CommitSaleInput, s: StoredRequest, settlement: Sett
       name: lines[i].name,
       localName: lines[i].localName,
       qtyMilli: b.qtyMilli,
-      unit: lines[i].unit,
+      unit: lines[i].baseUnit ?? lines[i].unit,
       unitPricePaise: b.unitPricePaise,
       discountPaise: b.discountPaise,
       taxRateBp: b.taxRateBp,

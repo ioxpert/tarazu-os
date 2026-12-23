@@ -28,7 +28,7 @@ async function shop(draft: Partial<ItemDraft> = {}) {
   const reloadItems = vi.fn(async (ids: string[]) => {
     for (const item of await loadCatalogue(db, { storeId: CONFIG.storeId, ids })) index.upsert(item)
   })
-  app.current = { db, rt: { writer, config: CONFIG, refresh: vi.fn() }, index, reloadItems }
+  app.current = { rules: [], profile: { gstMode: 'non_gst' }, db, rt: { writer, config: CONFIG, refresh: vi.fn() }, index, reloadItems }
   const count = async () => (await db.getAll('SELECT * FROM op_log')).length
   const before = await count()
   const written = async () =>
@@ -65,6 +65,23 @@ describe('editing an item', () => {
     save()
     await waitFor(async () => expect(await s.written()).toHaveLength(1))
     expect((await s.written())[0]).toMatchObject({ entity_type: 'price_version', payload: { priceType: 'retail', amountPaise: 750 } })
+  })
+
+  it('says when the selling price is above the MRP, and still saves it', async () => {
+    const s = await shop()
+    render(<ItemFormScreen editId={s.id} />)
+    expect(screen.queryByTestId('above-mrp')).toBeNull()
+    type('if-price', '7')
+    expect(screen.getByTestId('above-mrp')).toHaveTextContent('Above MRP ₹6. Packed goods cannot be sold above MRP.')
+    save()
+    await waitFor(async () => expect(await s.written()).toHaveLength(1))
+  })
+
+  it('says nothing about MRP for a loose item', async () => {
+    const s = await shop({ name: 'Sugar', unit: 'kg', loose: true })
+    render(<ItemFormScreen editId={s.id} />)
+    type('if-price', '7')
+    expect(screen.queryByTestId('above-mrp')).toBeNull()
   })
 
   it.each(['12..5', 'abc', ''])('refuses the price "%s" and writes nothing', async (price) => {

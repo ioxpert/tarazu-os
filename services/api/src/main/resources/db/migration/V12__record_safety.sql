@@ -5,6 +5,8 @@ ALTER TABLE operation_result DROP CONSTRAINT operation_result_status_check;
 ALTER TABLE operation_result ADD CONSTRAINT operation_result_status_check
     CHECK (status IN ('applied', 'flagged', 'deferred', 'rejected', 'dismissed'));
 CREATE INDEX operation_result_dismissed_idx ON operation_result (tenant_id, operation_id) WHERE status = 'dismissed';
+-- every phone asks for this list when it starts
+CREATE INDEX operation_result_rejected_idx ON operation_result (tenant_id, operation_id) WHERE status = 'rejected';
 
 -- Stock and khata entries now wait for the document they name, so documents stored before today must be known too.
 -- FORCE RLS also applies to the owner, which would make the backfill see no rows.

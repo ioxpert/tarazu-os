@@ -247,12 +247,16 @@ class OperationProcessor {
 		}
 	}
 
-	/** Entities that will never exist because an owner dismissed their entry, and whatever waits for those in turn. */
+	/**
+	 * Documents that will never exist because an owner dismissed them, and whatever waits for those in turn. Only
+	 * documents: a phone keeps using an item or customer whose entry was dismissed, and those bills must still be shown.
+	 */
 	private static final String DEAD = """
 			WITH RECURSIVE dead(entity_type, entity_id) AS (
 			    SELECT o.entity_type, o.entity_id FROM operation_result r
 			    JOIN operation_log o ON o.tenant_id = r.tenant_id AND o.operation_id = r.operation_id
 			    WHERE r.status = 'dismissed' AND o.op_type = 'create'
+			      AND o.entity_type IN ('invoice', 'credit_note', 'purchase_receipt', 'purchase_return', 'payment')
 			    UNION
 			    SELECT o.entity_type, o.entity_id FROM dead d
 			    JOIN operation_result r ON r.status = 'deferred' AND r.waiting_entity_type = d.entity_type AND r.waiting_entity_id = d.entity_id

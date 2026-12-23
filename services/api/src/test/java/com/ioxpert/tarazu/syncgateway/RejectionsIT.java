@@ -331,6 +331,21 @@ class RejectionsIT extends ApiIT {
 		assertThat(stock(seed)).isZero();
 	}
 
+	/** The phone keeps selling an item whose entry was left out; those bills must never go missing quietly. */
+	@Test
+	void aBillWaitingForADismissedItemStillAsksForAttention() throws Exception {
+		Seed seed = seedTenant();
+		var d = new Ops(seed);
+		UUID product = UUID.randomUUID();
+		var bad = d.create("product", product, m("name", " ", "unit", "piece"));
+		upload(seed, bad);
+		dismiss(seed, seed.owner(), (UUID) bad.get("operationId"), "odd entry").andExpect(status().isNoContent());
+		assertThat(statusOf(upload(seed, d.create("invoice", UUID.randomUUID(), invoicePayload(product, 1))), 0)).isEqualTo("deferred");
+		inTenant(seed.tenant(), () -> jdbc.update("UPDATE operation_result SET updated_at = now() - interval '4 days'"));
+		upload(seed, d.product(UUID.randomUUID(), "Unrelated"));
+		assertThat(count(seed, "SELECT count(*) FROM conflict_flag WHERE kind = 'stuck_operation' AND status = 'open'")).isEqualTo(1);
+	}
+
 	@Test
 	void theListForTheCounterShowsWhatTheEntryWasForTheWholeStoreOnly() throws Exception {
 		var c = refusedCreditSale();

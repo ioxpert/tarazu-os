@@ -24,7 +24,8 @@ separate, audited, human step.
 
 ## Dismissing (23 Dec 2026)
 - `POST /v1/sync/rejections/{operationId}/dismiss {reason}` (owner only) sets the status to `dismissed` and writes
-  `operation.dismissed` to the audit log. What depends on it stays `deferred` and no longer becomes a `stuck_operation` flag.
+  `operation.dismissed` to the audit log. What depends on it stays `deferred` and no longer becomes a
+  `stuck_operation` flag. That holds for documents only: bills waiting for a dismissed item or customer are still flagged.
 - `reapply` also accepts a dismissed operation, so support can undo a wrong dismissal.
 - `GET /v1/sync/rejected` needs only the device token. It lists the whole store (a replaced phone's entries stay visible)
   and says which entry it is without exposing the payload.

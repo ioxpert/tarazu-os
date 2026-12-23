@@ -697,7 +697,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Record a grant or a withdrawal (idempotent on operationId / idempotencyKey) */
+        /**
+         * Record a grant or a withdrawal (idempotent on operationId / idempotencyKey)
+         * @description A registered device may record what the customer said at the counter without a staff PIN; the device is stored. When a staff member is named they need the CONSENT_RECORD permission.
+         */
         post: operations["recordConsentEvent"];
         delete?: never;
         options?: never;

@@ -44,20 +44,22 @@ class ConsentService {
 		this.settings = settings;
 	}
 
-	/** Idempotent on the event id / idempotency key: a replay returns the stored event unchanged. */
+	/** A counter records what the customer said at the till; a staff member who is named must hold the right. Idempotent on the event id / idempotency key: a replay returns the stored event unchanged. */
 	@Transactional
 	EventView record(UUID id, String idempotencyKey, String subjectType, UUID subjectId, String purpose, String action,
 			String policyVersion, String channel, Instant occurredAt) {
 		tenantSession.bindCurrentTenant();
-		access.require(Permission.CONSENT_RECORD);
-		requirePurpose(purpose);
 		var principal = TenantContext.principal();
+		if (principal.userId() != null || principal.deviceId() == null) {
+			access.require(Permission.CONSENT_RECORD);
+		}
+		requirePurpose(purpose);
 		int inserted = jdbc.sql("""
 				INSERT INTO consent_event (id, tenant_id, subject_type, subject_id, purpose, action, policy_version, channel,
-				                           recorded_by, idempotency_key, occurred_at)
-				VALUES (:id, :tenant, :subjectType, :subject, :purpose, :action, :policy, :channel, :by, :key, :at)
+				                           recorded_by, device_id, idempotency_key, occurred_at)
+				VALUES (:id, :tenant, :subjectType, :subject, :purpose, :action, :policy, :channel, :by, :device, :key, :at)
 				ON CONFLICT DO NOTHING
-				""").param("id", id).param("tenant", principal.tenant().value()).param("subjectType", subjectType)
+				""").param("id", id).param("device", principal.deviceId()).param("tenant", principal.tenant().value()).param("subjectType", subjectType)
 				.param("subject", subjectId).param("purpose", purpose).param("action", action).param("policy", policyVersion)
 				.param("channel", channel).param("by", principal.userId()).param("key", idempotencyKey)
 				.param("at", java.sql.Timestamp.from(occurredAt)).update();

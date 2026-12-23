@@ -108,7 +108,7 @@ class AuthService {
 
 	// ---------- signup ----------
 
-	SignupStarted startSignup(String ownerName, String businessName, String email, String phone) {
+	SignupStarted startSignup(String ownerName, String businessName, String email, String phone, String address) {
 		requireConfigured();
 		String emailN = ContactDirectory.normaliseEmail(email);
 		String phoneN = ContactDirectory.normalisePhone(phone);
@@ -147,7 +147,7 @@ class AuthService {
 		for (Channel c : required) {
 			String contact = c == Channel.EMAIL ? emailN : phoneN;
 			requireSender(c);
-			if (!throttle(c, contact)) {
+			if (!throttle(c, contact, address)) {
 				throw tooMany();
 			}
 			if (inTx(() -> contacts.lookup(c, contact)).isPresent()) {
@@ -177,7 +177,7 @@ class AuthService {
 		return new SignupStarted(tenantId + "." + signupId, infos);
 	}
 
-	void resendSignup(String token, String channelWire) {
+	void resendSignup(String token, String channelWire, String address) {
 		requireConfigured();
 		UUID[] ids = parse(token);
 		Channel channel = channelOf(channelWire);
@@ -204,7 +204,7 @@ class AuthService {
 			}
 			toSend.add(newChallenge(ids[0], "signup", channel, contactHolder[0], ids[1], null, new ArrayList<>()));
 		});
-		if (!throttle(channel, contactHolder[0])) {
+		if (!throttle(channel, contactHolder[0], address)) {
 			throw tooMany();
 		}
 		deliver(toSend);
@@ -281,7 +281,7 @@ class AuthService {
 
 	// ---------- login ----------
 
-	LoginStarted startLogin(String channelWire, String contactRaw) {
+	LoginStarted startLogin(String channelWire, String contactRaw, String address) {
 		requireConfigured();
 		Channel channel = channelOf(channelWire);
 		if (!settings.channels().contains(channel)) {
@@ -292,7 +292,7 @@ class AuthService {
 			throw ApiException.badRequest("invalid_contact", "That " + channel.wire() + " is not valid");
 		}
 		requireSender(channel);
-		if (!throttle(channel, contact)) {
+		if (!throttle(channel, contact, address)) {
 			throw tooMany();
 		}
 		Instant expires = Instant.now().plus(settings.ttlMinutes(), ChronoUnit.MINUTES);
@@ -452,8 +452,11 @@ class AuthService {
 		}
 	}
 
-	private boolean throttle(Channel channel, String contact) {
-		return Boolean.TRUE.equals(tx.execute(s -> contacts.allowOtpRequest(channel, contact, settings.maxPerHour(), 60)));
+	/** Address first, then overall, then contact: whoever is stopped by one limit uses up nothing of the next. */
+	private boolean throttle(Channel channel, String contact, String address) {
+		return Boolean.TRUE.equals(tx.execute(s -> contacts.hit("otp-address", address, settings.maxPerAddress(), 60)
+				&& contacts.hit("otp-overall", "all", settings.maxOverall(), 60)
+				&& contacts.allowOtpRequest(channel, contact, settings.maxPerHour(), 60)));
 	}
 
 	private <T> T inTx(Supplier<T> work) {

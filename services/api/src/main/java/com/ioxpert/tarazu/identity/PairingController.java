@@ -3,6 +3,8 @@ package com.ioxpert.tarazu.identity;
 import java.time.Instant;
 import java.util.UUID;
 
+import com.ioxpert.tarazu.tenancy.ClientAddress;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -32,9 +34,11 @@ class PairingController {
 	}
 
 	private final PairingService service;
+	private final ClientAddress address;
 
-	PairingController(PairingService service) {
+	PairingController(PairingService service, ClientAddress address) {
 		this.service = service;
+		this.address = address;
 	}
 
 	@PostMapping("/v1/identity/device-pairings")
@@ -44,8 +48,8 @@ class PairingController {
 	}
 
 	@PostMapping("/v1/pairing/redeem")
-	ResponseEntity<Paired> redeem(@Valid @RequestBody RedeemRequest body) {
-		var r = service.redeem(body.code(), body.deviceId(), body.secret());
+	ResponseEntity<Paired> redeem(@Valid @RequestBody RedeemRequest body, HttpServletRequest request) {
+		var r = service.redeem(body.code(), body.deviceId(), body.secret(), address.of(request));
 		return ResponseEntity.status(r.created() ? HttpStatus.CREATED : HttpStatus.OK)
 				.body(new Paired(r.tenantId(), r.deviceId(), r.storeId(), r.label(), r.token(), r.deviceCode()));
 	}

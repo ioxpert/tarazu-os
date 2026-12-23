@@ -58,6 +58,64 @@ class ConsentIT extends ApiIT {
 				.andExpect(jsonPath("$.current[0].purpose").value("whatsapp_reminders"));
 	}
 
+	private org.springframework.test.web.servlet.ResultActions postAs(String token, String path, Map<String, ?> body, String... staff) throws Exception {
+		var req = post(path).header("Authorization", "Bearer " + token).contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(body));
+		return mvc.perform(staff.length == 0 ? req : req.header("X-Staff-Id", staff[0]).header("X-Staff-Pin", staff[1]));
+	}
+
+	private String counterToken(Seed seed, UUID device) throws Exception {
+		var res = mvc.perform(asOwner(put("/v1/identity/devices/" + device), seed)
+				.content(json.writeValueAsString(Map.of("storeId", seed.store(), "label", "Counter")))).andExpect(status().isCreated()).andReturn();
+		return json.readTree(res.getResponse().getContentAsString()).get("token").asString();
+	}
+
+	@Test
+	void aRegisteredDeviceRecordsConsentWithoutAPin() throws Exception {
+		Seed seed = seedTenant();
+		UUID device = UUID.randomUUID();
+		String token = counterToken(seed, device);
+		postAs(token, "/v1/consent/events", event(UUID.randomUUID(), "whatsapp_reminders", "grant", "d1")).andExpect(status().isOk())
+				.andExpect(jsonPath("$.action").value("grant"));
+		assertThat(count(seed, "SELECT count(*) FROM consent_event WHERE device_id = ? AND recorded_by IS NULL", device)).isEqualTo(1);
+		assertThat(count(seed, "SELECT count(*) FROM audit_log WHERE action = 'consent.grant'")).isEqualTo(1);
+	}
+
+	@Test
+	void aStaffMemberWithoutTheRightIsStillRefused() throws Exception {
+		Seed seed = seedTenant();
+		String token = counterToken(seed, UUID.randomUUID());
+		UUID accountant = addUser(seed, "accountant");
+		mvc.perform(asOwner(put("/v1/identity/users/" + accountant + "/pin"), seed)
+				.content(json.writeValueAsString(Map.of("pin", "2468", "reason", "initial PIN")))).andExpect(status().isNoContent());
+		postAs(token, "/v1/consent/events", event(UUID.randomUUID(), "whatsapp_reminders", "grant", "d2"), accountant.toString(), "2468")
+				.andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("permission_denied"));
+		// neither a counter nor a person
+		mvc.perform(post("/v1/consent/events").header("X-Tenant-Id", seed.tenant()).contentType(MediaType.APPLICATION_JSON)
+				.content(json.writeValueAsString(event(UUID.randomUUID(), "whatsapp_reminders", "grant", "d3"))))
+				.andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("staff_identification_required"));
+	}
+
+	@Test
+	void aRevokedDeviceIsRefused() throws Exception {
+		Seed seed = seedTenant();
+		UUID device = UUID.randomUUID();
+		String token = counterToken(seed, device);
+		mvc.perform(asOwner(post("/v1/identity/devices/" + device + "/revoke"), seed).content(json.writeValueAsString(Map.of("reason", "stolen"))));
+		postAs(token, "/v1/consent/events", event(UUID.randomUUID(), "whatsapp_reminders", "grant", "d4")).andExpect(status().isUnauthorized());
+		assertThat(count(seed, "SELECT count(*) FROM consent_event")).isZero();
+	}
+
+	@Test
+	void sharingDataStillNeedsAStaffPin() throws Exception {
+		Seed seed = seedTenant();
+		String token = counterToken(seed, UUID.randomUUID());
+		UUID customer = UUID.randomUUID();
+		postAs(token, "/v1/consent/events", event(customer, "credit_assessment", "grant", "d5")).andExpect(status().isOk());
+		postAs(token, "/v1/consent/sharing-log", Map.of("operationId", UuidV7.next(), "idempotencyKey", "d6", "subjectType", "party", "subjectId", customer,
+				"purpose", "credit_assessment", "recipient", "Acme Lender", "dataCategories", List.of("x"), "sharedAt", Instant.now().toString()))
+				.andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("staff_identification_required"));
+	}
+
 	@Test
 	void everyFieldMustBeChosenByTheCaller() throws Exception {
 		Seed seed = seedTenant();

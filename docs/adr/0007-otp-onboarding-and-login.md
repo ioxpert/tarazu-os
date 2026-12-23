@@ -15,7 +15,8 @@ either, or both is required. Until now tenants were provisioned by hand (ADR 000
   contacts, audits `tenant.onboarded` and returns an owner session. `login/start` + `login/verify` give a session. Staff added by the
   owner (`PUT /v1/identity/users/{id}` with phone and/or email) sign in the same way with their own roles.
 - **Codes**: 10 minute TTL, stored only as `HMAC(pepper, tenant|challenge|code)`, 5 wrong tries then locked, a resend replaces the old
-  code, resend cooldown 60 s, at most 5 requests per contact per hour (counted globally). Failed attempts are committed even though the
+  code, resend cooldown 60 s. Per hour at most 5 requests per contact, 30 per address and 1000 overall, checked in the order
+  address, overall, contact, so a blocked address uses up nobody else's allowance. All three are settings. Failed attempts are committed even though the
   request fails. Unknown login contacts get the same 202 and token shape (no account enumeration). Signup of an existing contact is
   409 `contact_in_use`: a deliberate, rate-limited trade-off for usability.
 - **Sessions**: opaque `tzs.<tenant>.<session>.<secret>` bearer (SHA-256 stored), 30 days, revoked by logout or by disabling the user,

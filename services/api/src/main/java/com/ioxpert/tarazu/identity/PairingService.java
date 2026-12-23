@@ -46,12 +46,14 @@ class PairingService {
 	private final DeviceService devices;
 	private final PairingDirectory directory;
 	private final int ttlMinutes;
+	private final int maxFailuresPerAddress;
 	private final int maxFailures;
 	private final int windowMinutes;
 
 	PairingService(JdbcClient jdbc, PlatformTransactionManager tm, TenantSession tenantSession, AccessPolicy access, AuditLog audit,
 			DeviceService devices, PairingDirectory directory, @Value("${tarazu.pairing.ttl-minutes:10}") int ttlMinutes,
-			@Value("${tarazu.pairing.max-failures:30}") int maxFailures, @Value("${tarazu.pairing.window-minutes:10}") int windowMinutes) {
+			@Value("${tarazu.pairing.max-failures-per-address:10}") int maxFailuresPerAddress,
+			@Value("${tarazu.pairing.max-failures:300}") int maxFailures, @Value("${tarazu.pairing.window-minutes:10}") int windowMinutes) {
 		this.jdbc = jdbc;
 		this.tx = new TransactionTemplate(tm);
 		this.tenantSession = tenantSession;
@@ -60,6 +62,7 @@ class PairingService {
 		this.devices = devices;
 		this.directory = directory;
 		this.ttlMinutes = ttlMinutes;
+		this.maxFailuresPerAddress = maxFailuresPerAddress;
 		this.maxFailures = maxFailures;
 		this.windowMinutes = windowMinutes;
 	}
@@ -131,12 +134,12 @@ class PairingService {
 
 	/**
 	 * Counter side, no credential yet. A wrong, expired or unknown code is one answer (404) so codes cannot be probed, and
-	 * counts against a deployment-wide failure budget. The budget check, the attempt and the failure count run in ONE
+	 * counts against the failure budget of the caller's address and of the deployment. The budget check, the attempt and the failure count run in ONE
 	 * transaction behind an advisory lock, so a burst of parallel guesses cannot all pass the check before any is counted.
 	 * Input that cannot be a code (wrong length or characters) maps to no row, so it is refused without touching the budget.
 	 * A counted failure is committed even though the request then fails: it is returned as a value, not thrown inside the transaction.
 	 */
-	Redeemed redeem(String rawCode, UUID deviceId, String secret) {
+	Redeemed redeem(String rawCode, UUID deviceId, String secret, String address) {
 		requireConfigured();
 		String code = normalise(rawCode);
 		if (code == null) {
@@ -146,7 +149,7 @@ class PairingService {
 		}
 		Outcome outcome = tx.execute(s -> {
 			jdbc.sql("SELECT pg_advisory_xact_lock(hashtext('tarazu.pairing.redeem'))").query().listOfRows();
-			if (!directory.hasRoom(maxFailures, windowMinutes)) {
+			if (!directory.hasRoom(address, maxFailuresPerAddress, maxFailures, windowMinutes)) {
 				return new Outcome(null, tooMany());
 			}
 			try {
@@ -155,7 +158,7 @@ class PairingService {
 			catch (ApiException ex) {
 				// only refusals raised before anything is written are counted and committed; any other failure rolls back
 				if (ex.status() == HttpStatus.NOT_FOUND || ex.status() == HttpStatus.CONFLICT) {
-					directory.recordFailure(maxFailures, windowMinutes);
+					directory.recordFailure(address, windowMinutes);
 					return new Outcome(null, ex);
 				}
 				throw ex;

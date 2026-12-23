@@ -28,21 +28,28 @@ Shopify POS pairing) use a short code the owner reads off their screen and the c
   `FailClosedIT` proves every other `/v1` endpoint is still 401.
 - **Guessing**: the table holds only `HMAC(pepper, code)` (the same pepper as OTP, `OTP_PEPPER`, 503 `pairing_not_configured`
   when unset). A wrong, unknown or expired code is one answer, 404 `pairing_invalid`. Because a wrong guess maps to no row there
-  is nothing per code to count, so wrong or already-used attempts are counted in a **deployment-wide** budget
-  (`tarazu.pairing.max-failures` per `tarazu.pairing.window-minutes`, default 30 per 10 minutes, counted over the current and
-  previous window); when it is spent, redemption answers 429 until it clears. The check, the attempt and the count run in one
+  is nothing per code to count, so wrong or already-used attempts are counted **per address** (`tarazu.pairing.max-failures-per-address`,
+  default 10) and **deployment-wide** (`tarazu.pairing.max-failures`, default 300) per `tarazu.pairing.window-minutes` (10 minutes, counted over the current and
+  previous window); when either is spent, redemption answers 429 until it clears. The check, the attempt and the count run in one
   transaction behind an advisory lock, so a parallel burst cannot overshoot the budget, and a counted failure is committed even
-  though the request fails. Input that cannot be a code (wrong length or characters) is refused without spending budget. Per-IP limiting is left to the edge (ADR 0004).
+  though the request fails. Input that cannot be a code (wrong length or characters) is refused without spending budget. See the addendum on addresses.
 
 ## Why this is safe enough
-An attacker needs a live code. With N codes outstanding and at most 30 guesses per window the chance per window is about
-N x 30 / 2^40 (for 100 outstanding codes, about 3 in 1e9), a code lives 10 minutes, and the owner sees `device.paired` in the audit
+An attacker needs a live code. With N codes outstanding and at most 300 guesses per window the chance per window is about
+N x 300 / 2^40 (for 100 outstanding codes, about 3 in 1e8), a code lives 10 minutes, and the owner sees `device.paired` in the audit
 log and can revoke the device at once (ADR 0004). A device token stays the long-lived credential; the code only mints it.
 
 ## Consequences
-- The deployment-wide budget means someone who floods wrong codes can pause pairing for everyone for a window. That is a
+- One address that floods wrong codes blocks only itself. Someone with thirty or more addresses can still pause pairing for everyone for a window. That is a
   nuisance, not a breach, and it does not touch billing or sync (devices already paired are unaffected).
 - Operators need `OTP_PEPPER` set (already required for OTP).
 - A QR carrying the code and server URL, and the owner screen that shows the code, are separate slices. This ADR ships the
   API, the contract and the counter's Setup screen; until the owner screen exists the code is made with the API.
 - The device token still sits in `localStorage` (see the TODOs in `sync/config.ts`); pairing does not change that.
+
+## Addendum: addresses (WP3)
+- The first version had one budget of 30 for the whole deployment, so a single person could stop every shop from pairing.
+- `tenancy.ClientAddress` decides the address for both limits (codes, ADR 0007, and pairing). `X-Forwarded-For` is believed only
+  when the direct caller is in `TRUSTED_PROXIES`, read from the right. **A deployment behind a proxy must set it**, or all
+  customers count as one address. IPv6 is cut to its /64. A shared mobile address is normal in India, hence the loose limits.
+- Addresses are personal data: they are kept only as keyed hashes in `otp_throttle`, and rows go after two days.

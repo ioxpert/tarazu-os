@@ -24,16 +24,22 @@ public class OtpSettings {
 	private volatile int maxAttempts;
 	private volatile int resendSeconds;
 	private volatile int maxPerHour;
+	private volatile int maxPerAddress;
+	private volatile int maxOverall;
 	private volatile int sessionDays;
 
 	OtpSettings(@Value("${tarazu.auth.otp.mode:EITHER}") Mode mode, @Value("${tarazu.auth.otp.ttl-minutes:10}") int ttlMinutes,
 			@Value("${tarazu.auth.otp.max-attempts:5}") int maxAttempts, @Value("${tarazu.auth.otp.resend-seconds:60}") int resendSeconds,
-			@Value("${tarazu.auth.otp.max-per-hour:5}") int maxPerHour, @Value("${tarazu.auth.session-days:30}") int sessionDays) {
+			@Value("${tarazu.auth.otp.max-per-hour:5}") int maxPerHour,
+			@Value("${tarazu.auth.otp.max-per-address:30}") int maxPerAddress, @Value("${tarazu.auth.otp.max-overall:1000}") int maxOverall,
+			@Value("${tarazu.auth.session-days:30}") int sessionDays) {
 		this.mode = mode;
 		this.ttlMinutes = ttlMinutes;
 		this.maxAttempts = maxAttempts;
 		this.resendSeconds = resendSeconds;
 		this.maxPerHour = maxPerHour;
+		this.maxPerAddress = maxPerAddress;
+		this.maxOverall = maxOverall;
 		this.sessionDays = sessionDays;
 	}
 
@@ -53,6 +59,17 @@ public class OtpSettings {
 		return resendSeconds;
 	}
 
+	/** Codes per hour asked for from one address. Loose on purpose: a mobile network puts many phones behind one. */
+	public int maxPerAddress() {
+		return maxPerAddress;
+	}
+
+	/** Codes per hour for the whole deployment: the ceiling on what an attack can cost in messages. */
+	public int maxOverall() {
+		return maxOverall;
+	}
+
+	/** Codes per hour for one contact. */
 	public int maxPerHour() {
 		return maxPerHour;
 	}
@@ -72,6 +89,14 @@ public class OtpSettings {
 
 	public void setResendSeconds(int resendSeconds) {
 		this.resendSeconds = resendSeconds;
+	}
+
+	public void setMaxPerAddress(int maxPerAddress) {
+		this.maxPerAddress = maxPerAddress;
+	}
+
+	public void setMaxOverall(int maxOverall) {
+		this.maxOverall = maxOverall;
 	}
 
 	public void setMaxPerHour(int maxPerHour) {

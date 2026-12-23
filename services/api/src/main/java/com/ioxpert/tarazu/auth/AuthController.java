@@ -2,6 +2,7 @@ package com.ioxpert.tarazu.auth;
 
 import java.util.UUID;
 
+import com.ioxpert.tarazu.tenancy.ClientAddress;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -38,9 +39,11 @@ class AuthController {
 	}
 
 	private final AuthService service;
+	private final ClientAddress address;
 
-	AuthController(AuthService service) {
+	AuthController(AuthService service, ClientAddress address) {
 		this.service = service;
+		this.address = address;
 	}
 
 	@GetMapping("/otp/config")
@@ -49,8 +52,9 @@ class AuthController {
 	}
 
 	@PostMapping("/signup/start")
-	ResponseEntity<AuthService.SignupStarted> signupStart(@Valid @RequestBody SignupStartRequest body) {
-		return ResponseEntity.status(HttpStatus.ACCEPTED).body(service.startSignup(body.ownerName(), body.businessName(), body.email(), body.phone()));
+	ResponseEntity<AuthService.SignupStarted> signupStart(@Valid @RequestBody SignupStartRequest body, HttpServletRequest request) {
+		return ResponseEntity.status(HttpStatus.ACCEPTED).body(service.startSignup(body.ownerName(), body.businessName(), body.email(), body.phone(),
+				address.of(request)));
 	}
 
 	@PostMapping("/signup/verify")
@@ -59,14 +63,14 @@ class AuthController {
 	}
 
 	@PostMapping("/signup/resend")
-	ResponseEntity<Void> signupResend(@Valid @RequestBody SignupResendRequest body) {
-		service.resendSignup(body.signupToken(), body.channel());
+	ResponseEntity<Void> signupResend(@Valid @RequestBody SignupResendRequest body, HttpServletRequest request) {
+		service.resendSignup(body.signupToken(), body.channel(), address.of(request));
 		return ResponseEntity.accepted().build();
 	}
 
 	@PostMapping("/login/start")
-	ResponseEntity<AuthService.LoginStarted> loginStart(@Valid @RequestBody LoginStartRequest body) {
-		return ResponseEntity.status(HttpStatus.ACCEPTED).body(service.startLogin(body.channel(), body.contact()));
+	ResponseEntity<AuthService.LoginStarted> loginStart(@Valid @RequestBody LoginStartRequest body, HttpServletRequest request) {
+		return ResponseEntity.status(HttpStatus.ACCEPTED).body(service.startLogin(body.channel(), body.contact(), address.of(request)));
 	}
 
 	@PostMapping("/login/verify")

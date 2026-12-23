@@ -31,7 +31,7 @@ class OtpSendersTest {
 
 	@BeforeEach
 	void start() throws Exception {
-		settings = new OtpSettings(OtpSettings.Mode.EITHER, 10, 5, 60, 5, 30);
+		settings = new OtpSettings(OtpSettings.Mode.EITHER, 10, 5, 60, 5, 30, 1000, 30);
 		messages = new OtpMessages(settings, "{code} is your Tarazu OS verification code. It is valid for {minutes} minutes. Do not share it.",
 				"Your Tarazu OS verification code");
 		server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);

@@ -17,8 +17,8 @@ import org.springframework.core.env.Environment;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.TestPropertySource;
 
-/** The deployment-wide budget of wrong codes (ADR 0015): a guesser is stopped, and a wrong guess never reveals anything. Own context: budget of 3. */
-@TestPropertySource(properties = "tarazu.pairing.max-failures=3")
+/** The budget of wrong codes, per address and overall (ADR 0015): a guesser is stopped, others are not. Own context: 3 and 5. */
+@TestPropertySource(properties = { "tarazu.pairing.max-failures-per-address=3", "tarazu.pairing.max-failures=5" })
 class PairingBudgetIT extends ApiIT {
 
 	@Autowired Environment env;
@@ -29,18 +29,46 @@ class PairingBudgetIT extends ApiIT {
 	}
 
 	private org.springframework.test.web.servlet.ResultActions redeem(String code) throws Exception {
-		return mvc.perform(post("/v1/pairing/redeem").contentType(MediaType.APPLICATION_JSON)
+		return redeem(code, "203.0.113.1");
+	}
+
+	private org.springframework.test.web.servlet.ResultActions redeem(String code, String address) throws Exception {
+		return mvc.perform(post("/v1/pairing/redeem").with(r -> {
+			r.setRemoteAddr(address);
+			return r;
+		}).contentType(MediaType.APPLICATION_JSON)
 				.content(json.writeValueAsString(Map.of("code", code, "deviceId", UUID.randomUUID(), "secret", "a".repeat(43)))));
 	}
 
-	@Test
-	void afterTheBudgetOfWrongCodesEvenARightCodeWaitsUntilTheWindowPasses() throws Exception {
+	private String newCode() throws Exception {
 		Seed seed = seedTenant();
 		var created = mvc.perform(post("/v1/identity/device-pairings").header("X-Tenant-Id", seed.tenant()).header("X-Staff-Id", seed.owner())
 				.contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(Map.of("storeId", seed.store()))))
 				.andExpect(status().isCreated()).andReturn();
-		String code = json.readTree(created.getResponse().getContentAsString()).get("code").asString();
+		return json.readTree(created.getResponse().getContentAsString()).get("code").asString();
+	}
 
+	@Test
+	void oneAddressCannotBlockPairingForOthers() throws Exception {
+		String code = newCode();
+		for (int i = 0; i < 12; i++) {
+			redeem("CCCC-CCC" + "ABCDEFGHJKLM".charAt(i)).andExpect(i < 3 ? status().isNotFound() : status().isTooManyRequests());
+		}
+		redeem(code, "203.0.113.2").andExpect(status().isCreated());
+	}
+
+	@Test
+	void manyAddressesTogetherAreStoppedByTheOverallBudget() throws Exception {
+		String code = newCode();
+		for (int i = 0; i < 5; i++) {
+			redeem("DDDD-DDD" + "ABCDE".charAt(i), "203.0.113.1" + i).andExpect(status().isNotFound());
+		}
+		redeem(code, "203.0.113.99").andExpect(status().isTooManyRequests());
+	}
+
+	@Test
+	void afterTheBudgetOfWrongCodesEvenARightCodeWaitsUntilTheWindowPasses() throws Exception {
+		String code = newCode();
 		for (int i = 0; i < 3; i++) {
 			redeem("AAAA-AAA" + "ABCD".charAt(i)).andExpect(status().isNotFound());
 		}

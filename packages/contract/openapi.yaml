@@ -990,6 +990,9 @@ paths:
     post:
       operationId: recordConsentEvent
       summary: Record a grant or a withdrawal (idempotent on operationId / idempotencyKey)
+      description: >-
+        A registered device may record what the customer said at the counter without a staff PIN; the device is stored.
+        When a staff member is named they need the CONSENT_RECORD permission.
       tags: [consent]
       parameters:
         - $ref: '#/components/parameters/StaffId'

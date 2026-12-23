@@ -181,8 +181,11 @@ describe('reminders and consent', () => {
       return { ok: true } as Response
     }) as unknown as typeof fetch
     expect(await flushConsent(db, { apiBase: '/api', deviceToken: 'tzd.x' }, fakeFetch)).toEqual({ sent: 0, pending: 2 })
+    const refuse = (async () => ({ ok: false, status: 403 }) as Response) as unknown as typeof fetch
+    expect(await flushConsent(db, { apiBase: '/api', deviceToken: 'tzd.x' }, refuse)).toEqual({ sent: 0, pending: 2 })
     fail = false
     expect(await flushConsent(db, { apiBase: '/api', deviceToken: 'tzd.x' }, fakeFetch)).toEqual({ sent: 2, pending: 0 })
+    // refused (as every counter was before the server accepted consent from one): they wait and go in the same order
     expect(calls.map((c) => c.body.action)).toEqual(['grant', 'withdraw'])
     expect(calls[0].body).toMatchObject({ subjectType: 'party', subjectId: RAMESH, purpose: 'whatsapp_reminders', channel: 'verbal' })
     expect(calls[0].body.idempotencyKey).toBe(`consent:${calls[0].body.operationId}`)

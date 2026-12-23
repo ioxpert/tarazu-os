@@ -1,3 +1,4 @@
+import { baseUnitSql } from '../catalogue/uom'
 import { documentLabel } from '../billing/numbering'
 import type { StateReader } from '../billing/settings'
 import type { DocType, GstMode } from '../billing/types'
@@ -215,7 +216,7 @@ export async function gstSummary(db: StateReader, period: GstPeriod, ctx: { mode
 
   // ---- HSN summary, net of returns
   const hsnSales = await db.getAll<LineAgg & { hsn: string | null; unit: string | null; qty: number; value: number; desc: string | null }>(
-    `SELECT COALESCE(NULLIF(l.hsn, ''), '') AS hsn, pr.unit AS unit, l.tax_rate_bp AS rate, COALESCE(l.cess_rate_bp, 0) AS cess_rate, ${INTER} AS inter,
+    `SELECT COALESCE(NULLIF(l.hsn, ''), '') AS hsn, ${baseUnitSql('pr')} AS unit, l.tax_rate_bp AS rate, COALESCE(l.cess_rate_bp, 0) AS cess_rate, ${INTER} AS inter,
             SUM(l.qty_milli) AS qty, SUM(l.line_total_paise) AS value,
             SUM(l.line_total_paise - l.tax_paise) AS taxable, SUM(l.tax_paise - COALESCE(l.cess_paise, 0)) AS gst, SUM(COALESCE(l.cess_paise, 0)) AS cess,
             NULL AS desc
@@ -223,7 +224,7 @@ export async function gstSummary(db: StateReader, period: GstPeriod, ctx: { mode
     p,
   )
   const hsnBack = await db.getAll<LineAgg & { hsn: string | null; unit: string | null; qty: number; value: number }>(
-    `SELECT COALESCE(NULLIF(il.hsn, ''), '') AS hsn, pr.unit AS unit, ${N.rate} AS rate, ${N.cessRate} AS cess_rate, ${INTER} AS inter,
+    `SELECT COALESCE(NULLIF(il.hsn, ''), '') AS hsn, ${baseUnitSql('pr')} AS unit, ${N.rate} AS rate, ${N.cessRate} AS cess_rate, ${INTER} AS inter,
             SUM(json_extract(j.value, '$.qtyMilli')) AS qty, SUM(${N.total}) AS value,
             SUM(${N.total} - ${N.tax}) AS taxable, SUM(${N.tax} - ${N.cess}) AS gst, SUM(${N.cess}) AS cess
      FROM ${notes} GROUP BY 1, 2, 3, 4, 5`,

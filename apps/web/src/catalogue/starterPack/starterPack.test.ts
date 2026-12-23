@@ -20,6 +20,8 @@ const serverRules: TaxRule[] = [
   ...readFileSync(fileURLToPath(new URL('../../../../../services/api/src/main/resources/db/migration/V15__tax_rules.sql', import.meta.url)), 'utf8').matchAll(/\('(\d+)', '(?:[^']|'')*', (\d+), '(\d{4}-\d\d-\d\d)'/g),
 ].map(([, hsnPrefix, rate, effectiveFrom]) => ({ hsnPrefix, rateBp: Number(rate), cessBp: 0, effectiveFrom }))
 
+it('leaves the right rate on a feeding bottle saved by an earlier pack under 3924', () => expect(resolveTaxRule(serverRules, '3924', '2026-12-23')).toBeNull())
+
 it('reads the server rules', () => expect(serverRules.length).toBeGreaterThan(40))
 
 describe.each([

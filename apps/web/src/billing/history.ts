@@ -1,3 +1,4 @@
+import { baseUnitSql } from '../catalogue/uom'
 import type { Unit } from '../catalogue/types'
 import { taxBreakup } from './calc'
 import { BillingError } from './errors'
@@ -222,7 +223,7 @@ export async function loadInvoiceDetail(db: StateReader, invoiceId: string): Pro
     line_no: number; product_id: string; name: string | null; local_name: string | null; unit: Unit | null; qty_milli: number
     unit_price_paise: number; discount_paise: number; hsn: string | null; tax_rate_bp: number; tax_paise: number; cess_rate_bp: number | null; cess_paise: number | null; line_total_paise: number
   }>(
-    `SELECT l.line_no, l.product_id, p.name AS name, p.local_name AS local_name, p.unit AS unit, l.qty_milli, l.unit_price_paise,
+    `SELECT l.line_no, l.product_id, p.name AS name, p.local_name AS local_name, ${baseUnitSql('p')} AS unit, l.qty_milli, l.unit_price_paise,
             l.discount_paise, l.hsn, l.tax_rate_bp, l.tax_paise, l.cess_rate_bp, l.cess_paise, l.line_total_paise
      FROM invoice_line l LEFT JOIN product p ON p.id = l.product_id WHERE l.invoice_id = ? ORDER BY l.line_no`,
     [invoiceId],

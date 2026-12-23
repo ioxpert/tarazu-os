@@ -1,3 +1,4 @@
+import { baseUnitSql } from '../catalogue/uom'
 import { documentLabel } from '../billing/numbering'
 import type { LocalDb } from '../sync/schemaDb'
 import type { Cell } from './csv'
@@ -34,7 +35,7 @@ export const DATASETS: readonly Dataset[] = [
       `p.barcode`,
       `p.sku`,
       `p.hsn`,
-      `p.unit`,
+      baseUnitSql('p'),
       `p.brand`,
       `p.category`,
       `p.tax_rate_bp / 100.0`,

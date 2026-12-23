@@ -73,6 +73,12 @@ Each gets its own implementation plan and is built test-first in small pull requ
   name; the backup badge counts bills as bills; Android Back and Escape close pop-ups.
 
 ### WP3. No lost or wrong records
+**Built** (23 Dec 2026, plan `2026-12-23-wp3-records-plan.md`), with sale of loose items by amount and a warning above MRP added.
+Still open:
+- A CA has to check `docs/tax-rates-for-ca.md`. Three amendment texts could not be read in full and are named there.
+- "Restores before billing" on a phone that lost its data comes with WP4. Until then it starts as a new, empty counter.
+- `TRUSTED_PROXIES` must be set when the API runs behind a proxy, or all shops share one address limit (WP5).
+
 - **Issues screen** listing rejected and flagged entries in plain words. Seeing the list needs no sign-in;
   fixing and re-applying (`/v1/sync/rejections`) needs the owner PIN.
 - **Rejected invoice:** stock movements, khata entry and payment that belong to it wait for it (deferred) and apply

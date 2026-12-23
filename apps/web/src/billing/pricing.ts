@@ -82,7 +82,6 @@ export function cartLineFromItem(item: CatalogueItem, o: NewLineOptions): CartLi
     hsn: item.hsn,
     qtyMilli: o.qtyMilli,
     unit: o.unit ?? item.unit,
-    baseUnit: item.uom.base,
     unitPricePaise: price.unitPricePaise,
     priceSource: price.priceSource,
     mrpPaise: item.loose ? null : item.mrpPaise,

@@ -59,8 +59,10 @@ class TaxRulesIT extends ApiIT {
 	@Test
 	void aHeadingWithMoreThanOneRateHasNoRule() {
 		for (String mixed : List.of("0403", "0406", "0409", "0713", "0902", "1006", "1101", "1106", "1701", "1702", "1901", "1904", "1905", "2009", "2106", "2201", "2202",
-				"3004", "3304", "3305", "3306", "3307", "3401", "3605", "3923", "4016", "4802", "4820", "8214", "9603", "9608", "9609", "9619")) {
+				"3004", "3304", "3305", "3306", "3307", "3401", "3605", "3923", "3924", "4016", "4802", "4820", "8214", "9603", "9608", "9609", "9619")) {
 			assertThat(rate(mixed, TODAY)).as(mixed).isNull();
+			assertThat(AdminSql.of(env).queryForList("SELECT hsn_prefix FROM tax_rule WHERE hsn_prefix LIKE ? || '%'", String.class, mixed)).as("longer codes under " + mixed)
+					.isSubsetOf("36050010", "960321", "96190010", "96190020", "96190030", "96190040", "96190090");
 		}
 	}
 

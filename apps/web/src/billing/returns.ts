@@ -1,3 +1,4 @@
+import { baseUnitSql } from '../catalogue/uom'
 import type { components } from '../api/schema'
 import type { Unit } from '../catalogue/types'
 import { khataEntryEffects, adjustStockBalance } from '../sync/effects'
@@ -100,7 +101,7 @@ export async function loadInvoiceForReturn(db: StateReader, invoiceId: string): 
   ))[0]
   if (!inv) throw new BillingError('invoice_not_found')
   const lines = await db.getAll<LineRow>(
-    `SELECT l.line_no, l.product_id, p.name AS name, p.unit AS unit, l.qty_milli, l.unit_price_paise, l.discount_paise, l.hsn, l.tax_rate_bp,
+    `SELECT l.line_no, l.product_id, p.name AS name, ${baseUnitSql('p')} AS unit, l.qty_milli, l.unit_price_paise, l.discount_paise, l.hsn, l.tax_rate_bp,
             l.tax_paise, l.cess_rate_bp, l.cess_paise, l.line_total_paise
      FROM invoice_line l LEFT JOIN product p ON p.id = l.product_id
      WHERE l.invoice_id = ? ORDER BY l.line_no`,

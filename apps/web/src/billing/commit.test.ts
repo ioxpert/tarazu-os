@@ -59,13 +59,6 @@ const ops = (sqlite: { prepare(s: string): { all(...p: unknown[]): unknown[] } }
 const one = (over: Partial<CartLine> = {}) => line({ qtyMilli: 1000, unitPricePaise: 118000, productId: P1, taxRateBp: 1800, ...over })
 
 describe('commitSale', () => {
-  it('prints the quantity in the unit the price is for, whatever unit it was typed in', async () => {
-    const { db, writer } = await setup()
-    const lines = [line({ qtyMilli: 250, unit: 'g', baseUnit: 'kg', unitPricePaise: 4800 }), line({ qtyMilli: 24_000, unit: 'dozen', baseUnit: 'piece', unitPricePaise: 700 })]
-    const r = await commitSale(writer, db, input(regular, lines, [{ mode: 'cash', amountPaise: 20_000 }]))
-    expect(r.receipt.lines.map((l) => [l.qtyMilli, l.unit])).toEqual([[250, 'kg'], [24_000, 'piece']])
-  })
-
   it('writes invoice, stock movement and payment ops in order with payloads that satisfy the server equations', async () => {
     const { sqlite, db, writer } = await setup()
     const lines = [one(), line({ qtyMilli: 2500, unitPricePaise: 4000, productId: P2, taxRateBp: 500, taxInclusive: false })]

@@ -80,6 +80,11 @@ const arbData = fc.record({
 }))
 
 describe('layout properties', () => {
+  it('prints a weight of three decimals with its whole unit', () => {
+    const d = { ...plainSale, lines: [{ ...plainSale.lines[0], qtyMilli: 10_417, unit: 'kg' as const }] }
+    expect(layoutLines(buildReceiptLayout(d, { widthMm: 80, lang: 'en' })).join('\n')).toMatch(/ 10\.417kg /)
+  })
+
   it('no line exceeds the column width; amounts stay right-aligned', () =>
     fc.assert(
       fc.property(arbData, fc.constantFrom(58, 80) as fc.Arbitrary<58 | 80>, fc.constantFrom('en', 'hi', 'en+hi') as fc.Arbitrary<'en'>, (d, w, lang) => {

@@ -77,6 +77,15 @@ describe('editing an item', () => {
     await waitFor(async () => expect(await s.written()).toHaveLength(1))
   })
 
+  it('asks for the GST % unless the HSN code has one rate', async () => {
+    const s = await shop({ hsn: '1905' })
+    app.current = { ...(app.current as object), rules: [{ hsnPrefix: '1507', rateBp: 500, cessBp: 0, effectiveFrom: '2025-09-22' }] }
+    render(<ItemFormScreen editId={s.id} />)
+    expect(screen.getByTestId('tax-hint')).toHaveTextContent('Type the GST % for this item. If it is empty, no GST is added.')
+    type('if-hsn', '1507')
+    expect(screen.getByTestId('tax-hint')).toHaveTextContent('This HSN code has one rate: 5%.')
+  })
+
   it('says nothing about MRP for a loose item', async () => {
     const s = await shop({ name: 'Sugar', unit: 'kg', loose: true })
     render(<ItemFormScreen editId={s.id} />)

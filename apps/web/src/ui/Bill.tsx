@@ -256,7 +256,7 @@ export default function BillScreen() {
                       <button type="button" className="row-main bill-line-name" onClick={() => setEditing(l.lineId)} aria-label={t('bill.editLine', { name: nameOf(l) })}>
                         <div className="row-title">{nameOf(l)}</div>
                         <div className="muted">
-                          {formatQty(l.qtyMilli, l.baseUnit ?? l.unit)} × {formatRupees(l.unitPricePaise)}
+                          {formatQty(l.qtyMilli, l.unit)} × {formatRupees(l.unitPricePaise)}
                           {pl.discountPaise > 0 && ` − ${formatRupees(pl.discountPaise)}`}
                         </div>
                         {l.mrpPaise != null && aboveMrp(l, pl) && <AboveMrp mrpPaise={l.mrpPaise} />}
@@ -368,6 +368,9 @@ function PricePrompt({ item, onPrice, onClose }: { item: CatalogueItem; onPrice:
   )
 }
 
+/** Units a shop can weigh or pour out; part of a piece cannot be sold. */
+const WEIGHED: Unit[] = ['kg', 'g', 'litre', 'ml']
+
 function LooseQuantity({ item, customerId, onQty, onClose }: { item: CatalogueItem; customerId: string | null; onQty: (qtyMilli: number, unit: Unit) => void; onClose: () => void }) {
   const { t } = useTranslation()
   const app = useApp()
@@ -394,9 +397,9 @@ function LooseQuantity({ item, customerId, onQty, onClose }: { item: CatalogueIt
     <Modal title={t('bill.howMuch', { name: item.name })} onClose={onClose} testId="loose-qty">
       <div className="chips" role="group">
         {units.map((u) => (
-          <button type="button" key={u} className="chip" aria-pressed={!byAmount && unit === u} onClick={() => { setByAmount(false); setUnit(u) }}>{u}</button>
+          <button type="button" key={u} className="chip" aria-pressed={!byAmount && unit === u} onClick={() => { if (byAmount) setText(''); setByAmount(false); setUnit(u) }}>{u}</button>
         ))}
-        {!!price && (
+        {!!price && WEIGHED.includes(item.uom.base) && (
           <button type="button" className="chip" aria-pressed={byAmount} onClick={() => { setByAmount(true); setText('') }} data-testid="by-amount">{t('bill.byAmount')}</button>
         )}
       </div>

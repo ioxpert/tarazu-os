@@ -18,8 +18,6 @@ export interface CartLine {
   qtyMilli: number
   /** Unit the cashier entered it in (display only). */
   unit: Unit
-  /** Unit that qtyMilli and the price are in, for showing and printing them. Absent on bills saved by an older version. */
-  baseUnit?: Unit
   /** Price per BASE unit, paise. */
   unitPricePaise: number
   priceSource: 'retail' | 'mrp' | 'customer' | 'manual'

@@ -39,7 +39,6 @@ INSERT INTO tax_rule (hsn_prefix, description, rate_bp, effective_from, notifica
     ('3506', 'Glues and adhesives', 1800, '2025-09-22', '9/2025-CT(R) Sch II S.No. 75'),
     ('36050010', 'Safety matches', 500, '2025-09-22', '9/2025-CT(R) Sch I S.No. 256'),
     ('3919', 'Self-adhesive tape of plastics', 1800, '2025-09-22', '9/2025-CT(R) Sch II S.No. 120'),
-    ('3924', 'Household articles of plastics', 1800, '2025-09-22', '9/2025-CT(R) Sch II S.No. 125'),
     ('4804', 'Kraft (brown) paper', 1800, '2025-09-22', '9/2025-CT(R) Sch II S.No. 169'),
     ('8212', 'Razors and blades', 1800, '2025-09-22', '9/2025-CT(R) Sch II S.No. 372'),
     ('8305', 'Staples, clips and file fittings', 1800, '2025-09-22', '9/2025-CT(R) Sch II S.No. 380'),

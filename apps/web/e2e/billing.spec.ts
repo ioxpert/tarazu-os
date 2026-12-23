@@ -169,6 +169,12 @@ test.describe('loose items by amount', () => {
     await page.getByTestId('by-amount').click()
     await typeKeypad(page, '20')
     await expect(page.getByTestId('amount-qty')).toHaveText('417 g')
+    // changing to kg must not turn twenty rupees into twenty kilos
+    await page.getByTestId('loose-qty').getByRole('button', { name: 'kg', exact: true }).click()
+    await expect(page.getByTestId('qty-confirm')).toBeDisabled()
+    await page.getByTestId('by-amount').click()
+    await typeKeypad(page, '20')
+    await expect(page.getByTestId('amount-qty')).toHaveText('417 g')
     await page.getByTestId('qty-confirm').click()
     await expect(page.getByTestId('cart-line')).toContainText('0.417 kg × ₹48.00')
     await expect(page.getByTestId('bill-total')).toHaveText('₹20')
@@ -235,7 +241,7 @@ test('a price above the MRP is pointed out, and the sale can still be made', asy
 test.describe('GST rules from the server', () => {
   test.use({ serviceWorkers: 'block' }) // the test answers the API itself
 
-  test('a rate the server sends is used at once, and stays when the phone is offline', async ({ page }) => {
+  test('a rate the server sends is used at once, and stays when the server is gone', async ({ page }) => {
     await page.route('**/v1/tax/rules?*', (route) => {
       const fresh = new URL(route.request().url()).searchParams.get('sinceId') === '0'
       const rule = { id: 7, hsnPrefix: '1905', description: 'test', rateBp: 1800, cessBp: 0, effectiveFrom: '2026-01-01', notificationRef: 'test' }

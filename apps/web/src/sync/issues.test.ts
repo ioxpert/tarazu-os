@@ -15,7 +15,7 @@ const flag = (id: string, kind: string, over: Record<string, unknown> = {}) => (
 function server(rej: unknown[], flags: unknown[], onCall?: (url: string) => void | Promise<void>, status = 200): typeof fetch {
   return (async (url: string) => {
     await onCall?.(url)
-    return new Response(JSON.stringify(url.includes('status=dismissed') ? [] : url.includes('/rejected') ? rej : flags), { status })
+    return new Response(JSON.stringify(/status=dismissed|renumbered/.test(url) ? [] : url.includes('/rejected') ? rej : flags), { status })
   }) as unknown as typeof fetch
 }
 
@@ -31,9 +31,9 @@ describe('pullIssues', () => {
     const seen: [string, HeadersInit | undefined][] = []
     await pullIssues(db, CFG, (async (url: string, init?: RequestInit) => {
       seen.push([url, init?.headers])
-      return new Response(JSON.stringify(url.includes('status=dismissed') ? [] : url.includes('/rejected') ? [rejected('a')] : [flag('f', 'approval_required')]))
+      return new Response(JSON.stringify(/status=dismissed|renumbered/.test(url) ? [] : url.includes('/rejected') ? [rejected('a')] : [flag('f', 'approval_required')]))
     }) as unknown as typeof fetch)
-    expect(seen.map((s) => s[0]).sort()).toEqual(['/api/v1/sync/flags?status=open&limit=500', '/api/v1/sync/rejected?limit=500', '/api/v1/sync/rejected?status=dismissed&limit=500'])
+    expect(seen.map((s) => s[0]).sort()).toEqual(['/api/v1/sync/flags?status=open&limit=500', '/api/v1/sync/rejected?limit=500', '/api/v1/sync/rejected?status=dismissed&limit=500', '/api/v1/sync/renumbered?limit=500'])
     expect(seen[0][1]).toEqual({ Authorization: 'Bearer tok' })
     const { toFix, toCheck, goodToKnow } = await listIssues(db)
     expect(toFix).toMatchObject([{ id: 'a', kind: 'integrity_violation', label: 'A1/26-27/7', amountPaise: 24000, deviceCode: 'A1', operationId: 'a' }])

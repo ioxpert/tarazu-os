@@ -3,7 +3,7 @@ import { allocateNumber, creditNoteSeries, invoiceSeries, purchaseSeries, type S
 import { deleteState, getJson, setJson } from '../billing/settings'
 import type { SyncConfig } from './config'
 import type { Issue } from './issues'
-import { applyPendingNumber, removeLocalDocument, renumberKey, type PendingNumber } from './localDocument'
+import { removeLocalDocument, renumberKey, showNumber, type PendingNumber } from './localDocument'
 import type { LocalDb } from './schemaDb'
 
 type OperationResult = components['schemas']['OperationResult']
@@ -35,6 +35,13 @@ const isNumbered = (type: string | null): type is Numbered => type !== null && t
 const NUMBER_TAKEN = new Set(['duplicate_invoice_number', 'duplicate_credit_note_number', 'duplicate_receipt_number'])
 export const canRenumber = (issue: Issue): boolean => NUMBER_TAKEN.has(issue.kind) && isNumbered(issue.entityType) && issue.series !== null
 
+/**
+ * Later bills and stock name a customer or an item, so one that is left out would keep all of those out of the books too;
+ * a stock entry cannot be found again on this phone to take it back. Sending them again is what helps.
+ */
+export const canLeaveOut = (issue: Pick<Issue, 'entityType' | 'opType'>): boolean =>
+  issue.opType !== 'create' || !['party', 'product', 'stock_movement'].includes(issue.entityType ?? '')
+
 /** Null = the server says this was settled before. */
 async function post(rt: ActionRuntime, staff: Staff, path: string, body: unknown, fetchImpl: typeof fetch): Promise<Response | null> {
   let res: Response
@@ -59,7 +66,7 @@ async function post(rt: ActionRuntime, staff: Staff, path: string, body: unknown
 const forget = (rt: ActionRuntime, issue: Issue) => rt.db.writeTransaction((tx) => tx.execute('DELETE FROM op_issue WHERE id = ?', [issue.id]))
 
 async function reapply(rt: ActionRuntime, issue: Issue, staff: Staff, body: Record<string, unknown>, fetchImpl: typeof fetch): Promise<OperationResult | null> {
-  const res = await post(rt, staff, `/v1/sync/rejections/${issue.operationId ?? issue.id}/reapply`, body, fetchImpl)
+  const res = await post(rt, staff, `/v1/sync/rejections/${issue.operationId ?? issue.id}/reapply`, { ...body, expectedStatus: 'rejected' }, fetchImpl)
   return res ? ((await res.json()) as OperationResult) : null
 }
 
@@ -102,7 +109,8 @@ export async function renumberIssue(rt: ActionRuntime, issue: Issue, staff: Staf
     await rt.pullIssues()
     return 'refused'
   }
-  await rt.db.writeTransaction((tx) => applyPendingNumber(tx, operationId))
+  // settled by someone else: the number in the books is not this one, the pull brings the right one
+  if (result) await rt.db.writeTransaction((tx) => showNumber(tx, next))
   await forget(rt, issue)
   await rt.pullIssues()
   return result === null ? 'already' : 'done'

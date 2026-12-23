@@ -64,8 +64,9 @@ class RejectionService {
 				.list();
 	}
 
+	/** {@code expectedStatus}: what the caller's list says, so an old list cannot bring back what an owner left out. Null = either. */
 	@Transactional
-	OperationResult reapply(UUID operationId, JsonNode patch, String reason) {
+	OperationResult reapply(UUID operationId, JsonNode patch, String reason, String expectedStatus) {
 		tenantSession.bindCurrentTenant();
 		access.require(Permission.RESOLVE_FLAGS);
 		var principal = TenantContext.principal();
@@ -80,6 +81,9 @@ class RejectionService {
 				.query(String.class).optional().orElseThrow(() -> ApiException.notFound("operation_not_found", "No such operation"));
 		if (!"rejected".equals(status) && !"dismissed".equals(status)) {
 			throw ApiException.conflict("not_rejected", "Only a rejected operation can be re-applied (it is " + status + ")");
+		}
+		if (expectedStatus != null && !expectedStatus.equals(status)) {
+			throw ApiException.conflict("not_rejected", "The operation is " + status + " by now");
 		}
 		Operation original = jdbc.sql("SELECT * FROM operation_log WHERE operation_id = :id").param("id", operationId)
 				.query((rs, n) -> processor.toOperation(rs)).single();

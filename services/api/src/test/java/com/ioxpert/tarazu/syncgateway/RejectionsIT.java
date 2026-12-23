@@ -394,6 +394,40 @@ class RejectionsIT extends ApiIT {
 		assertThat(list.get(0).get("deviceCode").asString()).isEqualTo("A1");
 	}
 
+	/** Another counter's list may be older than the owner's decision: it must not bring the entry back by accident. */
+	@Test
+	void anEntryLeftOutIsNotBroughtBackByACounterThatStillSeesItAsRefused() throws Exception {
+		var c = collide();
+		Seed seed = c.seed();
+		dismiss(seed, seed.owner(), c.rejectedOp(), "test bill").andExpect(status().isNoContent());
+		reapply(seed, seed.owner(), c.rejectedOp(), m("payloadPatch", m("number", 8), "reason", "x", "expectedStatus", "rejected"))
+				.andExpect(status().isConflict())
+				.andExpect(result -> assertThat(json.readTree(result.getResponse().getContentAsString()).get("code").asString()).isEqualTo("not_rejected"));
+		assertThat(count(seed, "SELECT count(*) FROM invoice")).isEqualTo(1);
+		reapply(seed, seed.owner(), c.rejectedOp(), m("payloadPatch", m("number", 8), "reason", "support brings it back")).andExpect(status().isOk());
+		assertThat(count(seed, "SELECT count(*) FROM invoice")).isEqualTo(2);
+	}
+
+	@Test
+	void everyCounterCanAskWhichNumberADocumentGotInstead() throws Exception {
+		var c = collide();
+		Seed seed = c.seed();
+		assertThat(renumbered(seed)).isEmpty();
+		reapply(seed, seed.owner(), c.rejectedOp(), m("payloadPatch", m("series", "B2-26-27", "number", 5), "reason", "x")).andExpect(status().isOk());
+		var list = renumbered(seed);
+		assertThat(list).hasSize(1);
+		assertThat(list.get(0).get("entityType").asString()).isEqualTo("invoice");
+		assertThat(list.get(0).get("entityId").asString()).isEqualTo(c.rejectedInvoice().toString());
+		assertThat(list.get(0).get("series").asString()).isEqualTo("B2-26-27");
+		assertThat(list.get(0).get("number").asLong()).isEqualTo(5);
+		assertThat(renumbered(seedTenant())).as("another shop's").isEmpty();
+	}
+
+	private JsonNode renumbered(Seed seed) throws Exception {
+		return json.readTree(mvc.perform(as(get("/v1/sync/renumbered"), seed, seed.owner())).andExpect(status().isOk())
+				.andReturn().getResponse().getContentAsString());
+	}
+
 	@Test
 	void backfillRegistersDocumentsStoredBeforeTheyWereTracked() throws Exception {
 		var c = refusedCreditSale();

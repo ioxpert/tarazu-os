@@ -152,6 +152,10 @@ class SyncUploadIT extends ApiIT {
 		upload(seed, device.product(UUID.randomUUID(), "Unrelated, but its arrival triggers the sweep"));
 		assertThat(count(seed, "SELECT count(*) FROM conflict_flag WHERE kind = 'stuck_operation' AND status = 'open'")).isEqualTo(1);
 		assertThat(count(seed, "SELECT count(*) FROM operation_result WHERE status = 'deferred'")).as("still parked, now visible").isEqualTo(1);
+
+		inTenant(seed.tenant(), () -> jdbc.update("UPDATE conflict_flag SET status = 'resolved', resolved_at = now() WHERE kind = 'stuck_operation'"));
+		upload(seed, device.product(UUID.randomUUID(), "The next sweep"));
+		assertThat(count(seed, "SELECT count(*) FROM conflict_flag WHERE kind = 'stuck_operation'")).as("checked once, not raised again").isEqualTo(1);
 	}
 
 	@Test

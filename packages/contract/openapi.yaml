@@ -356,6 +356,25 @@ paths:
           $ref: '#/components/responses/Problem'
         '401':
           $ref: '#/components/responses/Problem'
+  /v1/sync/renumbered:
+    get:
+      operationId: listRenumberedDocuments
+      summary: Refused documents an owner gave another number, with the number now in the books
+      description: For a device, its whole store. Every counter corrects its own copy from it.
+      tags: [sync]
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 500, default: 100 } }
+      responses:
+        '200':
+          description: Renumbered documents, newest first
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/RenumberedDocument'
+        '401':
+          $ref: '#/components/responses/Problem'
   /v1/sync/rejections:
     get:
       operationId: listRejectionsForRecovery
@@ -1405,6 +1424,18 @@ components:
           additionalProperties: true
           description: RFC 7386 merge patch over the original payload. Owner only.
         reason: { type: string, minLength: 1, maxLength: 500 }
+        expectedStatus:
+          type: string
+          enum: [rejected, dismissed]
+          description: What the caller's list says. When it changed meanwhile the answer is 409 `not_rejected` and nothing happens. Counters always send it.
+    RenumberedDocument:
+      type: object
+      required: [entityType, entityId, series, number]
+      properties:
+        entityType: { type: string }
+        entityId: { type: string, format: uuid }
+        series: { type: string }
+        number: { type: integer, format: int64 }
     DismissRequest:
       type: object
       required: [reason]

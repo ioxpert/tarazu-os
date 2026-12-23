@@ -22,6 +22,7 @@ async function fakeServer(page: Page) {
       return url.pathname.endsWith('/reapply') ? json({ operationId: entry.operationId, status: 'applied' }) : route.fulfill({ status: 204 })
     }
     if (url.pathname.endsWith('/v1/sync/rejected')) return json(url.searchParams.get('status') === 'dismissed' ? (state.dismissed ? [entry] : []) : state.refused ? [entry] : [])
+    if (url.pathname.endsWith('/v1/sync/renumbered')) return json([])
     if (url.pathname.endsWith('/v1/sync/flags')) return json([...(state.flag ? [flag('018f0000-0000-7000-8000-0000000000f1', 'duplicate_barcode')] : []), flag('018f0000-0000-7000-8000-0000000000f2', 'oversold')])
     return route.abort()
   })

@@ -277,7 +277,7 @@ class OperationProcessor {
 
 	/**
 	 * A parent that never arrives (its create was rejected, or the device that owns it was lost) would leave a child
-	 * deferred forever, invisible to the merchant. After {@value #STUCK_DAYS} days it becomes a review flag, unless the
+	 * deferred forever, invisible to the merchant. After {@value #STUCK_DAYS} days it becomes a review flag, once, unless the
 	 * parent was dismissed.
 	 */
 	private void flagStuck() {
@@ -288,6 +288,7 @@ class OperationProcessor {
 				FROM operation_result r JOIN operation_log o ON o.tenant_id = r.tenant_id AND o.operation_id = r.operation_id
 				WHERE r.status = 'deferred' AND r.updated_at < now() - make_interval(days => :days)
 				  AND NOT EXISTS (SELECT 1 FROM dead d WHERE d.entity_type = r.waiting_entity_type AND d.entity_id = r.waiting_entity_id)
+				  AND NOT EXISTS (SELECT 1 FROM conflict_flag f WHERE f.kind = 'stuck_operation' AND f.scope_key = o.operation_id::text)
 				ON CONFLICT (tenant_id, kind, scope_key) WHERE status = 'open' DO NOTHING
 				""").param("days", STUCK_DAYS).update();
 	}

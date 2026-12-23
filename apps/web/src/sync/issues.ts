@@ -1,11 +1,13 @@
 import type { components } from '../api/schema'
 import { documentLabel } from '../billing/numbering'
+import { deleteState } from '../billing/settings'
 import type { SyncConfig } from './config'
-import { applyPendingNumber, removeLocalDocument, renumberKey } from './localDocument'
+import { removeLocalDocument, renumberKey, showNumber } from './localDocument'
 import type { SyncTx } from './oplog'
 import type { LocalDb } from './schemaDb'
 
 type RejectedOperation = components['schemas']['RejectedOperation']
+type RenumberedDocument = components['schemas']['RenumberedDocument']
 type ConflictFlag = components['schemas']['ConflictFlag']
 
 /** Close by themselves (stock comes in, the customer pays), so they are shown but never ask for action. */
@@ -67,12 +69,13 @@ async function removeDismissed(tx: SyncTx, dismissed: RejectedOperation[]): Prom
   }
 }
 
-/** New numbers whose reply was lost: once the entry is no longer refused, the server has the number that was sent. */
-async function settleNumbers(tx: SyncTx, rejected: RejectedOperation[]): Promise<void> {
+/** A number tried here is kept only while its entry is still refused; what the books say comes from the server. */
+async function settleNumbers(tx: SyncTx, rejected: RejectedOperation[], renumbered: RenumberedDocument[]): Promise<void> {
+  for (const d of renumbered) await showNumber(tx, d)
   if (rejected.length >= LIST_LIMIT) return // the list is cut off, so a missing entry proves nothing
   const still = new Set(rejected.map((r) => renumberKey(r.operationId)))
   for (const { id } of await tx.getAll<{ id: string }>("SELECT id FROM device_state WHERE id LIKE 'renumber:%'")) {
-    if (!still.has(id)) await applyPendingNumber(tx, id.slice('renumber:'.length))
+    if (!still.has(id)) await deleteState(tx, id)
   }
 }
 
@@ -88,15 +91,16 @@ export async function pullIssues(db: Db, cfg: Pick<SyncConfig, 'apiBase' | 'devi
     if (!res.ok) throw new Error(`issues: ${res.status}`)
     return (await res.json()) as T
   }
-  const [rejected, dismissed, flags] = await Promise.all([
+  const [rejected, dismissed, renumbered, flags] = await Promise.all([
     ask<RejectedOperation[]>(`/v1/sync/rejected?limit=${LIST_LIMIT}`),
     ask<RejectedOperation[]>(`/v1/sync/rejected?status=dismissed&limit=${LIST_LIMIT}`),
+    ask<RenumberedDocument[]>(`/v1/sync/renumbered?limit=${LIST_LIMIT}`),
     ask<ConflictFlag[]>(`/v1/sync/flags?status=open&limit=${LIST_LIMIT}`),
   ])
 
   await db.writeTransaction(async (tx) => {
     await removeDismissed(tx, dismissed)
-    await settleNumbers(tx, rejected)
+    await settleNumbers(tx, rejected, renumbered)
     for (const r of before) await tx.execute('DELETE FROM op_issue WHERE id = ?', [r.id])
     const put = (v: Record<string, unknown>) => {
       const cols = Object.keys(v)

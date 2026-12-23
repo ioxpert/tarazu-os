@@ -1,4 +1,3 @@
-import { deleteState, getJson } from '../billing/settings'
 import { adjustKhataBalance, adjustStockBalance } from './effects'
 import type { SyncTx } from './oplog'
 
@@ -76,11 +75,8 @@ export interface PendingNumber {
 
 export const renumberKey = (operationId: string): string => `renumber:${operationId}`
 
-/** The server took the new number: show it here. */
-export async function applyPendingNumber(tx: SyncTx, operationId: string): Promise<void> {
-  const p = await getJson<PendingNumber>(tx, renumberKey(operationId))
-  if (p && ['invoice', 'credit_note', 'purchase_receipt'].includes(p.entityType)) {
-    await tx.execute(`UPDATE ${p.entityType} SET series = ?, number = ? WHERE id = ?`, [p.series, p.number, p.entityId])
-  }
-  await deleteState(tx, renumberKey(operationId))
+/** The number a document has in the books: show it here. */
+export async function showNumber(tx: SyncTx, d: { entityType: string; entityId: string; series: string; number: number }): Promise<void> {
+  if (!['invoice', 'credit_note', 'purchase_receipt'].includes(d.entityType)) return
+  await tx.execute(`UPDATE ${d.entityType} SET series = ?, number = ? WHERE id = ?`, [d.series, d.number, d.entityId])
 }

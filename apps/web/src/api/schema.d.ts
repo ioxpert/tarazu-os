@@ -247,6 +247,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/sync/renumbered": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Refused documents an owner gave another number, with the number now in the books
+         * @description For a device, its whole store. Every counter corrects its own copy from it.
+         */
+        get: operations["listRenumberedDocuments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/sync/rejections": {
         parameters: {
             query?: never;
@@ -987,6 +1007,19 @@ export interface components {
                 [key: string]: unknown;
             } | null;
             reason: string;
+            /**
+             * @description What the caller's list says. When it changed meanwhile the answer is 409 `not_rejected` and nothing happens. Counters always send it.
+             * @enum {string}
+             */
+            expectedStatus?: "rejected" | "dismissed";
+        };
+        RenumberedDocument: {
+            entityType: string;
+            /** Format: uuid */
+            entityId: string;
+            series: string;
+            /** Format: int64 */
+            number: number;
         };
         DismissRequest: {
             reason: string;
@@ -2161,6 +2194,29 @@ export interface operations {
                 };
             };
             400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+        };
+    };
+    listRenumberedDocuments: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Renumbered documents, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RenumberedDocument"][];
+                };
+            };
             401: components["responses"]["Problem"];
         };
     };

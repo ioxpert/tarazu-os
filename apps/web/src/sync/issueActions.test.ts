@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { first } from '../billing/testKit'
-import { dismissIssue, IssueActionError, renumberIssue, resolveFlag, retryIssue, type ActionRuntime } from './issueActions'
+import { canLeaveOut, dismissIssue, IssueActionError, renumberIssue, resolveFlag, retryIssue, type ActionRuntime } from './issueActions'
 import { listIssues, pullIssues, type Issue } from './issues'
 import { makeSchemaDb } from './schemaDb'
 
@@ -9,12 +9,13 @@ let h: Awaited<ReturnType<typeof makeSchemaDb>>
 /** What the server holds; `answers` are played in order, each optionally losing its reply on the way back. */
 let refused: Record<string, unknown>[]
 let dismissed: Record<string, unknown>[]
+let renumbered: Record<string, unknown>[]
 let answers: { status?: number; body?: unknown; lost?: boolean; settles?: boolean }[]
 let sent: { url: string; body: Record<string, unknown>; headers: Record<string, string> }[]
 
 const fetchImpl = vi.fn(async (url: string, init?: RequestInit) => {
   if (init?.method !== 'POST') {
-    const list = url.includes('/flags') ? [] : url.includes('dismissed') ? dismissed : refused
+    const list = url.includes('/flags') ? [] : url.includes('dismissed') ? dismissed : url.includes('renumbered') ? renumbered : refused
     return new Response(JSON.stringify(list))
   }
   sent.push({ url, body: JSON.parse(String(init.body)) as Record<string, unknown>, headers: init.headers as Record<string, string> })
@@ -36,6 +37,7 @@ beforeEach(async () => {
   h = await makeSchemaDb()
   refused = [bill()]
   dismissed = []
+  renumbered = []
   answers = []
   sent = []
   rt = {
@@ -61,7 +63,7 @@ describe('renumberIssue', () => {
     expect(await renumberIssue(rt, await theIssue(), STAFF, 'number was used', act)).toBe('done')
     expect(sent[0]).toMatchObject({
       url: '/api/v1/sync/rejections/op1/reapply',
-      body: { payloadPatch: { series: 'B2-26-27', number: 5 }, reason: 'number was used' },
+      body: { payloadPatch: { series: 'B2-26-27', number: 5 }, reason: 'number was used', expectedStatus: 'rejected' },
       headers: { Authorization: 'Bearer tok', 'X-Staff-Id': 'owner', 'X-Staff-Pin': '1234' },
     })
     expect(first(h.sqlite, "SELECT series, number FROM invoice WHERE id = 'inv'")).toEqual({ series: 'B2-26-27', number: 5 })
@@ -87,9 +89,36 @@ describe('renumberIssue', () => {
   it('when only the reply was lost, tapping again says it is settled and the bill shows the number sent', async () => {
     answers = [{ lost: true, settles: true }, { status: 409, body: { code: 'not_rejected' } }]
     const issue = await theIssue()
+    renumbered = [{ entityType: 'invoice', entityId: 'inv', series: 'B2-26-27', number: 5 }]
     await expect(renumberIssue(rt, issue, STAFF, 'x', act)).rejects.toBeInstanceOf(IssueActionError)
     expect(await renumberIssue(rt, issue, STAFF, 'x', act)).toBe('already')
     expect(first(h.sqlite, "SELECT series, number FROM invoice WHERE id = 'inv'")).toEqual({ series: 'B2-26-27', number: 5 })
+    expect(num("SELECT count(*) FROM device_state WHERE id LIKE 'renumber:%'")).toBe(0)
+  })
+
+  it('a bill another counter renumbered first shows the number in the books, not the one tried here', async () => {
+    const issue = await theIssue()
+    refused = []
+    renumbered = [{ entityType: 'invoice', entityId: 'inv', series: 'C3-26-27', number: 9 }]
+    answers = [{ status: 409, body: { code: 'not_rejected' } }]
+    expect(await renumberIssue(rt, issue, STAFF, 'x', act)).toBe('already')
+    expect(first(h.sqlite, "SELECT series, number FROM invoice WHERE id = 'inv'")).toEqual({ series: 'C3-26-27', number: 9 })
+    expect(num("SELECT count(*) FROM device_state WHERE id LIKE 'renumber:%'")).toBe(0)
+  })
+
+  it('a bill renumbered on another counter shows its new number here', async () => {
+    refused = []
+    renumbered = [{ entityType: 'invoice', entityId: 'inv', series: 'C3-26-27', number: 9 }]
+    await pull()
+    expect(first(h.sqlite, "SELECT series, number FROM invoice WHERE id = 'inv'")).toEqual({ series: 'C3-26-27', number: 9 })
+  })
+
+  it('a try that never arrived is forgotten once the bill was settled without a new number', async () => {
+    answers = [{ lost: true }]
+    await expect(renumberIssue(rt, await theIssue(), STAFF, 'x', act)).rejects.toBeInstanceOf(IssueActionError)
+    refused = []
+    await pull()
+    expect(first(h.sqlite, "SELECT number FROM invoice WHERE id = 'inv'")).toEqual({ number: 7 })
     expect(num("SELECT count(*) FROM device_state WHERE id LIKE 'renumber:%'")).toBe(0)
   })
 
@@ -114,7 +143,7 @@ describe('renumberIssue', () => {
 describe('retryIssue', () => {
   it('sends the entry again unchanged', async () => {
     expect(await retryIssue(rt, await theIssue(), STAFF, 'try', act)).toBe('done')
-    expect(sent[0].body).toEqual({ reason: 'try' })
+    expect(sent[0].body).toEqual({ reason: 'try', expectedStatus: 'rejected' })
   })
 
   it('a bill whose key was reused and whose number is also taken then offers a new number', async () => {
@@ -124,6 +153,16 @@ describe('retryIssue', () => {
     answers = [{ body: { status: 'rejected', code: 'duplicate_invoice_number' } }]
     expect(await retryIssue(rt, await theIssue(), STAFF, 'x', act)).toBe('refused')
     expect((await theIssue()).kind).toBe('duplicate_invoice_number')
+  })
+})
+
+describe('canLeaveOut', () => {
+  it('only what this phone can take out of its totals, never a new customer, item or stock entry', async () => {
+    const issue = await theIssue()
+    const can = (entityType: string, opType = 'create') => canLeaveOut({ ...issue, entityType, opType })
+    for (const type of ['invoice', 'credit_note', 'purchase_receipt', 'payment', 'khata_entry']) expect(can(type), type).toBe(true)
+    for (const type of ['party', 'product', 'stock_movement']) expect(can(type), type).toBe(false)
+    expect(can('product', 'update')).toBe(true)
   })
 })
 

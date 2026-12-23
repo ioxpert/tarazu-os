@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { formatIst } from '../print/receipt'
-import { canRenumber, dismissIssue, IssueActionError, renumberIssue, resolveFlag, retryIssue } from '../sync/issueActions'
+import { canLeaveOut, canRenumber, dismissIssue, IssueActionError, renumberIssue, resolveFlag, retryIssue } from '../sync/issueActions'
 import { listIssues, type Issue, type IssueLists } from '../sync/issues'
 import { deriveSyncState } from '../sync/status'
 import { useSyncSnapshot } from '../sync/syncStore'
@@ -15,7 +15,7 @@ type Action = keyof typeof ACTIONS
 
 function actionsFor(issue: Issue): Action[] {
   if (issue.severity === 'flagged') return ['checked']
-  return [canRenumber(issue) ? 'renumber' : 'retry', 'leaveOut']
+  return [canRenumber(issue) ? 'renumber' : 'retry', ...(canLeaveOut(issue) ? (['leaveOut'] as const) : [])]
 }
 
 /** What the server refused or wants someone to look at. Anyone can read it, offline too; settling it needs the owner. */

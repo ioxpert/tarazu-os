@@ -44,6 +44,9 @@ class SyncStatusController {
 			Instant receivedAt, String deviceCode, String series, Long number, Long amountPaise, String partyId, String name) {
 	}
 
+	record RenumberedItem(String entityType, UUID entityId, String series, long number) {
+	}
+
 	record FlagItem(UUID id, String kind, String entityType, UUID entityId, UUID operationId, String status,
 			Map<String, Object> detail, Instant createdAt, Instant resolvedAt, String resolutionNote) {
 	}
@@ -116,6 +119,28 @@ class SyncStatusController {
 							rs.getTimestamp("received_at").toInstant(), rs.getString("device_code"), text(p, "series"), number(p, "number"),
 							total != null ? total : number(p, "amountPaise"), party != null ? party : text(p, "supplierId"), text(p, "name"));
 				}).list();
+	}
+
+	/** Documents an owner gave another number, with that number, so every counter shows what the books say. */
+	@GetMapping("/renumbered")
+	@Transactional(readOnly = true)
+	List<RenumberedItem> renumbered(@RequestParam(defaultValue = "100") int limit) {
+		tenantSession.bindCurrentTenant();
+		UUID store = TenantContext.principal().storeId();
+		return jdbc.sql("""
+				SELECT o.entity_type, o.entity_id, coalesce(p.patch->>'series', o.payload->>'series') AS series,
+				       coalesce(p.patch->>'number', o.payload->>'number')::bigint AS number
+				FROM audit_log a
+				CROSS JOIN LATERAL (SELECT CASE WHEN a.details->>'payloadPatch' = 'none' THEN '{}'::jsonb
+				                                ELSE (a.details->>'payloadPatch')::jsonb END AS patch) p
+				JOIN operation_log o ON o.tenant_id = a.tenant_id AND o.operation_id = (a.details->>'operationId')::uuid
+				JOIN operation_result r ON r.tenant_id = o.tenant_id AND r.operation_id = o.operation_id AND r.status IN ('applied', 'flagged')
+				WHERE a.action = 'operation.reapplied' AND (p.patch->>'number' IS NOT NULL OR p.patch->>'series' IS NOT NULL)
+				  AND (CAST(:store AS uuid) IS NULL OR o.store_id = :store)
+				ORDER BY a.occurred_at DESC LIMIT :limit
+				""").param("store", store).param("limit", Math.max(1, Math.min(limit, 500)))
+				.query((rs, n) -> new RenumberedItem(rs.getString("entity_type"), rs.getObject("entity_id", UUID.class),
+						rs.getString("series"), rs.getLong("number"))).list();
 	}
 
 	/** The entry may be here because a value has the wrong type, so nothing is assumed about any of them. */

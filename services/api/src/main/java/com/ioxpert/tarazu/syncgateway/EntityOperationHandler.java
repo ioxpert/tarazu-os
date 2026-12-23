@@ -25,7 +25,7 @@ public interface EntityOperationHandler {
 
 	/**
 	 * Whether other operations can depend on entities of this type (ctx.require). Pure events nobody references
-	 * (stock movements, khata entries, payments, ...) return false and skip registry bookkeeping, which is the
+	 * (stock movements, khata entries, order transitions, ...) return false and skip registry bookkeeping, which is the
 	 * bulk of all traffic. The safe default is true.
 	 */
 	default boolean registersEntity() {

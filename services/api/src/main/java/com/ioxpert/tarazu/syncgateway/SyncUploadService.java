@@ -106,13 +106,23 @@ class SyncUploadService {
 		OperationProcessor.Batch batch = new OperationProcessor.Batch();
 		Set<UUID> fresh = processor.storeAll(prepared.stream().map(Prepared::op).toList(),
 				prepared.stream().map(Prepared::declaredHlc).toList(), prepared.stream().map(Prepared::payloadJson).toList());
-		Map<UUID, OperationResult> known = processor
-				.duplicateResults(prepared.stream().map(Prepared::op).filter(o -> !fresh.contains(o.operationId())).toList());
+		List<Operation> notStored = prepared.stream().map(Prepared::op).filter(o -> !fresh.contains(o.operationId())).toList();
+		Map<UUID, String> hlcs = new java.util.HashMap<>();
+		Map<UUID, String> payloads = new java.util.HashMap<>();
+		prepared.forEach(p -> {
+			hlcs.putIfAbsent(p.op().operationId(), p.declaredHlc());
+			payloads.putIfAbsent(p.op().operationId(), p.payloadJson());
+		});
+		Map<UUID, OperationResult> reusedKeys = processor.storeReusedKeys(notStored, hlcs, payloads);
+		Map<UUID, OperationResult> known = processor.duplicateResults(notStored);
 		Set<UUID> applied = new java.util.HashSet<>();
 		for (Prepared p : prepared) {
 			UUID id = p.op().operationId();
 			if (fresh.contains(id) && applied.add(id)) {
 				ordered[p.index()] = processor.apply(p.op(), batch);
+			}
+			else if (reusedKeys.containsKey(id) && applied.add(id)) {
+				ordered[p.index()] = reusedKeys.get(id);
 			}
 			else {
 				// a second copy of the same operation id inside one batch is a duplicate, not a second operation

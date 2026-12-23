@@ -26,6 +26,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -39,7 +40,8 @@ class SyncStatusController {
 	record StatusResponse(long applied, long flagged, long deferred, long rejected, long openFlags, Instant lastOperationAt) {
 	}
 
-	record RejectedItem(UUID operationId, String entityType, UUID entityId, String code, String detail) {
+	record RejectedItem(UUID operationId, String entityType, UUID entityId, String opType, String code, String detail,
+			Instant receivedAt, String deviceCode, String series, Long number, Long amountPaise, String partyId, String name) {
 	}
 
 	record FlagItem(UUID id, String kind, String entityType, UUID entityId, UUID operationId, String status,
@@ -86,20 +88,43 @@ class SyncStatusController {
 				.single();
 	}
 
+	/**
+	 * What needs fixing, for the counter's screen: no staff PIN and no raw payload, only enough to say which entry it is.
+	 * A device sees its whole store, so the entries of a phone that was replaced stay visible.
+	 */
 	@GetMapping("/rejected")
 	@Transactional(readOnly = true)
 	List<RejectedItem> rejected(@RequestParam(defaultValue = "100") int limit) {
 		tenantSession.bindCurrentTenant();
-		UUID device = TenantContext.principal().deviceId();
+		UUID store = TenantContext.principal().storeId();
 		return jdbc.sql("""
-				SELECT o.operation_id, o.entity_type, o.entity_id, r.code, r.detail
+				SELECT o.operation_id, o.entity_type, o.entity_id, o.op_type, r.code, r.detail, o.received_at, d.code AS device_code,
+				       o.payload::text AS payload
 				FROM operation_log o JOIN operation_result r ON r.tenant_id = o.tenant_id AND r.operation_id = o.operation_id
-				WHERE r.status = 'rejected' AND (CAST(:device AS uuid) IS NULL OR o.device_id = :device)
-				ORDER BY o.received_at DESC LIMIT :limit
-				""").param("device", device).param("limit", Math.max(1, Math.min(limit, 500)))
-				.query((rs, n) -> new RejectedItem(rs.getObject("operation_id", UUID.class), rs.getString("entity_type"),
-						rs.getObject("entity_id", UUID.class), rs.getString("code"), rs.getString("detail")))
-				.list();
+				LEFT JOIN device d ON d.tenant_id = o.tenant_id AND d.id = o.device_id
+				WHERE r.status = 'rejected' AND (CAST(:store AS uuid) IS NULL OR o.store_id = :store)
+				ORDER BY o.received_at DESC, o.local_seq DESC LIMIT :limit
+				""").param("store", store).param("limit", Math.max(1, Math.min(limit, 500)))
+				.query((rs, n) -> {
+					JsonNode p = json.readTree(rs.getString("payload"));
+					Long total = number(p, "totalPaise");
+					String party = text(p, "partyId");
+					return new RejectedItem(rs.getObject("operation_id", UUID.class), rs.getString("entity_type"),
+							rs.getObject("entity_id", UUID.class), rs.getString("op_type"), rs.getString("code"), rs.getString("detail"),
+							rs.getTimestamp("received_at").toInstant(), rs.getString("device_code"), text(p, "series"), number(p, "number"),
+							total != null ? total : number(p, "amountPaise"), party != null ? party : text(p, "supplierId"), text(p, "name"));
+				}).list();
+	}
+
+	/** The entry may be here because a value has the wrong type, so nothing is assumed about any of them. */
+	private static String text(JsonNode payload, String field) {
+		JsonNode v = payload.path(field);
+		return v.isString() ? v.stringValue() : null;
+	}
+
+	private static Long number(JsonNode payload, String field) {
+		JsonNode v = payload.path(field);
+		return v.isIntegralNumber() && v.canConvertToLong() ? v.longValue() : null;
 	}
 
 	@GetMapping("/flags")

@@ -27,11 +27,6 @@ class PurchaseReceiptHandler implements EntityOperationHandler {
 	}
 
 	@Override
-	public boolean registersEntity() {
-		return false;
-	}
-
-	@Override
 	public String entityType() {
 		return "purchase_receipt";
 	}

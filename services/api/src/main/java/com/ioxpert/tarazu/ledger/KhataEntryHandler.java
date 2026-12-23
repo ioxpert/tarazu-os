@@ -3,6 +3,7 @@ package com.ioxpert.tarazu.ledger;
 import java.util.Set;
 
 import com.ioxpert.tarazu.identity.Permission;
+import com.ioxpert.tarazu.syncgateway.DocumentRefs;
 import com.ioxpert.tarazu.syncgateway.EntityOperationHandler;
 import com.ioxpert.tarazu.syncgateway.HandlerResult;
 import com.ioxpert.tarazu.syncgateway.InvalidPayloadException;
@@ -17,6 +18,8 @@ import org.springframework.stereotype.Component;
  */
 @Component
 class KhataEntryHandler implements EntityOperationHandler {
+
+	private static final Set<String> DOCUMENTS = Set.of("invoice", "credit_note", "purchase_receipt", "purchase_return", "payment");
 
 	private final JdbcClient jdbc;
 
@@ -66,6 +69,7 @@ class KhataEntryHandler implements EntityOperationHandler {
 			throw new InvalidPayloadException("Field 'amountPaise' must be positive");
 		}
 		ctx.require("party", party);
+		DocumentRefs.requireParent(ctx, p, DOCUMENTS);
 		jdbc.sql("""
 				INSERT INTO khata_entry (id, tenant_id, store_id, party_id, direction, amount_paise, ref_type, ref_id, note,
 				                         device_id, hlc, operation_id, occurred_at)

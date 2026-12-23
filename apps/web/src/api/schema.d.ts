@@ -192,7 +192,8 @@ export interface paths {
          * Upload a batch from the device outbox (PowerSync uploadData)
          * @description Every operation is stored in the immutable operation log, applied under its entity's conflict
          *     policy, and acknowledged in `results` (same order as the request). Per-operation problems never fail
-         *     the request: a permanently invalid operation is `rejected` (kept raw in the log), one whose parent entity
+         *     the request: a permanently invalid operation is `rejected` (kept raw in the log), as is one whose idempotency key
+         *     already belongs to another operation (`idempotency_key_reused`); one whose parent entity or document
          *     has not arrived is `deferred` and applied automatically when it does, a policy violation on a sale that
          *     already happened is applied and `flagged`. Replaying a batch is safe: known operations come back as
          *     `duplicate`. Whole-request failures (400, 403, 413, 422) store nothing. Bodies over 8 MiB are refused (413).
@@ -275,6 +276,26 @@ export interface paths {
          *     recovered entity are applied.
          */
         post: operations["reapplyRejectedOperation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/sync/rejections/{operationId}/dismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Leave a rejected operation out of the books for good (owner only)
+         * @description What depends on it stays unapplied and is no longer reported. Safe to repeat. Written to the audit log.
+         */
+        post: operations["dismissRejectedOperation"];
         delete?: never;
         options?: never;
         head?: never;
@@ -933,7 +954,7 @@ export interface components {
             /** @description For duplicate, the operation's current status. */
             originalStatus?: string | null;
             /**
-             * @description rejected: invalid_payload, unknown_entity_type, unsupported_schema_version, immutable_document, append_only,
+             * @description rejected: invalid_payload, idempotency_key_reused, unknown_entity_type, unsupported_schema_version, immutable_document, append_only,
              *     duplicate_invoice_number, integrity_violation, internal_error (server bug; kept raw for re-application). flagged: comma-separated flag kinds. deferred: missing_dependency.
              */
             code?: string | null;
@@ -961,6 +982,9 @@ export interface components {
             payloadPatch?: {
                 [key: string]: unknown;
             } | null;
+            reason: string;
+        };
+        DismissRequest: {
             reason: string;
         };
         UploadResponse: {
@@ -991,14 +1015,29 @@ export interface components {
             /** Format: date-time */
             lastOperationAt?: string | null;
         };
+        /** @description Enough to say which entry it is. A value the entry lacks, or has in the wrong type, is null. */
         RejectedOperation: {
             /** Format: uuid */
             operationId: string;
             entityType: string;
             /** Format: uuid */
             entityId: string;
+            opType: string;
             code?: string | null;
             detail?: string | null;
+            /** Format: date-time */
+            receivedAt: string;
+            /** @description Counter the entry came from */
+            deviceCode?: string | null;
+            series?: string | null;
+            /** Format: int64 */
+            number?: number | null;
+            /** Format: int64 */
+            amountPaise?: number | null;
+            /** @description Customer or supplier */
+            partyId?: string | null;
+            /** @description Item or party name */
+            name?: string | null;
         };
         ConflictFlag: {
             /** Format: uuid */
@@ -2166,6 +2205,40 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["OperationResult"];
                 };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+        };
+    };
+    dismissRejectedOperation: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Acting staff member. Required (with X-Staff-Pin) for management calls. */
+                "X-Staff-Id"?: components["parameters"]["StaffId"];
+                /** @description The acting staff member's PIN. Wrong PINs are counted; five misses lock the PIN for 15 minutes. */
+                "X-Staff-Pin"?: components["parameters"]["StaffPin"];
+            };
+            path: {
+                operationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DismissRequest"];
+            };
+        };
+        responses: {
+            /** @description Dismissed (or already dismissed) */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];

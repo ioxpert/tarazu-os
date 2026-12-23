@@ -78,7 +78,7 @@ class RejectionService {
 		}
 		String status = jdbc.sql("SELECT status FROM operation_result WHERE operation_id = :id FOR UPDATE").param("id", operationId)
 				.query(String.class).optional().orElseThrow(() -> ApiException.notFound("operation_not_found", "No such operation"));
-		if (!"rejected".equals(status)) {
+		if (!"rejected".equals(status) && !"dismissed".equals(status)) {
 			throw ApiException.conflict("not_rejected", "Only a rejected operation can be re-applied (it is " + status + ")");
 		}
 		Operation original = jdbc.sql("SELECT * FROM operation_log WHERE operation_id = :id").param("id", operationId)
@@ -101,6 +101,34 @@ class RejectionService {
 						"payloadPatch", patching ? json.writeValueAsString(patch) : "none", "resultStatus", result.status())));
 		processor.drainDeferred(batch);
 		return result;
+	}
+
+	/** Leaves an entry that cannot be fixed out of the books for good. Safe to repeat. */
+	@Transactional
+	void dismiss(UUID operationId, String reason) {
+		tenantSession.bindCurrentTenant();
+		access.require(Permission.RESOLVE_FLAGS);
+		if (!TenantContext.principal().hasRole("owner")) {
+			throw ApiException.forbidden("owner_only", "Only an owner can leave an entry out of the books");
+		}
+		record Row(String status, String entityType, UUID entityId) {
+		}
+		Row row = jdbc.sql("""
+				SELECT r.status, o.entity_type, o.entity_id FROM operation_result r
+				JOIN operation_log o ON o.tenant_id = r.tenant_id AND o.operation_id = r.operation_id
+				WHERE r.operation_id = :id FOR UPDATE OF r
+				""").param("id", operationId)
+				.query((rs, n) -> new Row(rs.getString("status"), rs.getString("entity_type"), rs.getObject("entity_id", UUID.class)))
+				.optional().orElseThrow(() -> ApiException.notFound("operation_not_found", "No such operation"));
+		if ("dismissed".equals(row.status())) {
+			return;
+		}
+		if (!"rejected".equals(row.status())) {
+			throw ApiException.conflict("not_rejected", "Only a rejected operation can be dismissed (it is " + row.status() + ")");
+		}
+		processor.dismiss(operationId);
+		audit.record(AuditLog.Entry.of("operation.dismissed", row.entityType(), row.entityId(), reason)
+				.withDetails(Map.of("operationId", operationId.toString())));
 	}
 
 	/** RFC 7386: objects merge recursively, null removes a member, anything else replaces. */

@@ -20,7 +20,7 @@ through the `EntityOperationHandler` owned by the entity's module. Every operati
 | `flagged` | applied, a human should look (a review flag was raised) | surface "action required" |
 | `deferred` | stored, waiting for a parent entity that has not arrived; applied automatically when it does | none |
 | `rejected` | stored raw, not applied (invalid payload, immutable document, duplicate number, ...) | surface "action required" |
-| `duplicate` | already known (same operation id or idempotency key); `originalStatus` says what became of it | none |
+| `duplicate` | already known (same operation id); `originalStatus` says what became of it | surface it if `originalStatus` is flagged or rejected |
 
 Policy violations on something that already happened on a device (missing owner approval, wrong tax rate, totals
 that do not add, wrong document type for the GST mode, actor without the role) are **applied and flagged, never
@@ -38,6 +38,14 @@ concurrent batches cannot deadlock each other; everything else keeps client orde
 parent parks the operation as `deferred`. Parked operations wake when the parent registers in the same batch and,
 because two concurrent requests can race (child parks while parent commits), again in a post-commit sweep. Whichever
 request commits later is guaranteed to see the other's committed rows.
+
+**Children wait for their document** (23 Dec 2026). A stock or khata entry that names a document (`refType` `invoice`,
+`credit_note`, `purchase_receipt`, `purchase_return`; for khata also `payment`) requires it like any other parent, so a
+rejected bill moves no stock and debits nobody until it is re-applied. Other `refType` values are notes.
+
+**A reused idempotency key is not a duplicate** (23 Dec 2026). A phone whose storage was wiped counts from 1 again, so its
+new entries carry old keys. An unknown operation id with a known key is stored under `<key>#<operationId>` as `rejected`
+(`idempotency_key_reused`), where the owner can re-apply it.
 
 **Entity ids are tenant-scoped** (`PRIMARY KEY (tenant_id, id)`, all FKs composite), so another tenant reusing an id
 can neither collide with nor probe a row. `operation_log` is keyed `(tenant_id, operation_id)` for the same reason.

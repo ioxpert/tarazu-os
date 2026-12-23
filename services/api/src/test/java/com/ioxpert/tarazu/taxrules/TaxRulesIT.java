@@ -6,6 +6,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.time.LocalDate;
+import java.util.List;
+
 import com.ioxpert.tarazu.AdminSql;
 import com.ioxpert.tarazu.ApiIT;
 import com.ioxpert.tarazu.Seed;
@@ -19,8 +22,52 @@ class TaxRulesIT extends ApiIT {
 
 	@Autowired Environment env;
 
+	@Autowired TaxRules rules;
+
+	/** A heading without rules of its own: real ones are loaded by the migrations. */
 	private String uniquePrefix() {
-		return "8" + String.format("%03d", (int) (Math.random() * 1000));
+		String p;
+		do {
+			p = "8" + String.format("%03d", (int) (Math.random() * 1000));
+		}
+		while (AdminSql.of(env).queryForObject("SELECT count(*) FROM tax_rule WHERE hsn_prefix LIKE ? || '%'", Integer.class, p) > 0);
+		return p;
+	}
+
+	private static final LocalDate TODAY = LocalDate.of(2026, 12, 23);
+
+	private Integer rate(String hsn, LocalDate on) {
+		return rules.resolve(hsn, on).map(TaxRules.Rule::rateBp).orElse(null);
+	}
+
+	@Test
+	void headingsWithOneRateHaveARuleThatNamesItsSource() {
+		for (String nil : List.of("0401", "0407", "0710", "2501", "96190010")) {
+			assertThat(rate(nil, TODAY)).as(nil).isEqualTo(0);
+		}
+		for (String five : List.of("0405", "1507", "1514", "1516", "1704", "1806", "1902", "2005", "2103", "2105", "3406", "36050010", "96032100", "96190030")) {
+			assertThat(rate(five, TODAY)).as(five).isEqualTo(500);
+		}
+		for (String eighteen : List.of("3506", "3919", "4804", "8212", "8506", "8539")) {
+			assertThat(rate(eighteen, TODAY)).as(eighteen).isEqualTo(1800);
+		}
+		assertThat(rules.resolve("2005", TODAY).orElseThrow().notificationRef()).isEqualTo("9/2025-CT(R) Sch I S.No. 129");
+		assertThat(AdminSql.of(env).queryForObject("SELECT count(*) FROM tax_rule WHERE effective_from = '2025-09-22' AND notification_ref !~ '^(9|10)/2025-CT\\(R\\) '", Integer.class)).isZero();
+	}
+
+	/** The rate of these depends on packing or on what the thing is, so the item's own rate has to decide. */
+	@Test
+	void aHeadingWithMoreThanOneRateHasNoRule() {
+		for (String mixed : List.of("0403", "0406", "0409", "0713", "0902", "1006", "1101", "1106", "1701", "1702", "1901", "1904", "1905", "2009", "2106", "2201", "2202",
+				"3004", "3304", "3305", "3306", "3307", "3401", "3605", "3923", "4016", "4802", "4820", "8214", "9603", "9608", "9609", "9619")) {
+			assertThat(rate(mixed, TODAY)).as(mixed).isNull();
+		}
+	}
+
+	@Test
+	void nothingAppliesBeforeTheNotificationWasInForce() {
+		assertThat(rate("2005", LocalDate.of(2025, 9, 21))).isNull();
+		assertThat(rate("2005", LocalDate.of(2025, 9, 22))).isEqualTo(500);
 	}
 
 	@Test

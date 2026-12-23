@@ -5,6 +5,7 @@ import { loadPolicy, DEFAULT_POLICY, type BillingPolicy } from '../billing/polic
 import { flushConsent } from '../khata/consent'
 import { defaultProfile, getState, loadProfile, saveProfile } from '../billing/settings'
 import { loadTaxRules, type TaxRule } from '../billing/tax'
+import { pullTaxRules } from '../billing/taxFeed'
 import type { MerchantProfile } from '../billing/types'
 import { loadCatalogue, loadPopularity } from '../catalogue/repo'
 import { CatalogueIndex } from '../catalogue/search'
@@ -52,7 +53,7 @@ export function useApp(): AppValue {
 const EMPTY_INDEX = new CatalogueIndex()
 
 /** Best-effort: take business details and owner PIN verifiers from the server whenever we happen to be online. */
-async function refreshFromServer(rt: SyncRuntime, onProfile: (p: MerchantProfile) => void): Promise<void> {
+async function refreshFromServer(rt: SyncRuntime, onProfile: (p: MerchantProfile) => void, onRules: (rules: TaxRule[]) => void): Promise<void> {
   if (!navigator.onLine) return
   const { apiBase, deviceToken } = rt.config
   const headers = { Authorization: `Bearer ${deviceToken}` }
@@ -60,6 +61,8 @@ async function refreshFromServer(rt: SyncRuntime, onProfile: (p: MerchantProfile
   // on its own, not behind the calls below: approvals should not wait for them
   void refreshApprovers(rt.db as unknown as LocalDb, rt.config)
   void rt.pullIssues()
+  const local = rt.db as unknown as LocalDb
+  void pullTaxRules(local, rt.config).then(async (added) => added > 0 && onRules(await loadTaxRules(local)), () => {})
   try {
     const res = await fetch(`${apiBase}/v1/identity/me`, { headers, signal: timeout() })
     if (res.ok) {
@@ -209,9 +212,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setError(e instanceof Error ? e.message : String(e))
         setStatus('error')
       })
-    void refreshFromServer(rt, (p) => live && setProfileState(p))
-    const onOnline = () => void refreshFromServer(rt, (p) => live && setProfileState(p))
-    window.addEventListener('online', onOnline)
+    const refresh = () => void refreshFromServer(rt, (p) => live && setProfileState(p), (r) => live && setRules(r))
+    refresh()
+    window.addEventListener('online', refresh)
     // products, prices and stock arriving from other devices
     const dispose = rt.db.onChange(
       { onChange: () => void reload() },
@@ -220,7 +223,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return () => {
       live = false
       stopSaving?.()
-      window.removeEventListener('online', onOnline)
+      window.removeEventListener('online', refresh)
       dispose?.()
     }
   }, [rt, reload])

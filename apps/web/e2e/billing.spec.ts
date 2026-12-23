@@ -155,6 +155,27 @@ test.describe('offline billing', () => {
   })
 })
 
+test.describe('GST rules from the server', () => {
+  test.use({ serviceWorkers: 'block' }) // the test answers the API itself
+
+  test('a rate the server sends is used at once, and stays when the phone is offline', async ({ page }) => {
+    await page.route('**/v1/tax/rules?*', (route) => {
+      const fresh = new URL(route.request().url()).searchParams.get('sinceId') === '0'
+      const rule = { id: 7, hsnPrefix: '1905', description: 'test', rateBp: 1800, cessBp: 0, effectiveFrom: '2026-01-01', notificationRef: 'test' }
+      return route.fulfill({ json: { rules: fresh ? [rule] : [], maxId: 7, more: false } })
+    })
+    await readyHome(page)
+    await setProfile(page, { gstMode: 'regular', gstin: '27ABCDE1234F1Z5' })
+    await page.reload()
+    await expect(page.getByTestId('home-screen')).toBeVisible()
+    await expect.poll(async () => (await sql(page, 'SELECT id FROM tax_rule')).length).toBe(1)
+    await page.unroute('**/v1/tax/rules?*')
+    await sellFirstResult(page, 'parle g')
+    const inv = (await queuedOps(page)).find((o) => o.entity_type === 'invoice')!.payload
+    expect(inv.lines[0]).toMatchObject({ taxRateBp: 1800, lineTotalPaise: 1000 })
+  })
+})
+
 test.describe('compensation cess', () => {
   test('a rule with cess: the bill splits GST and cess, the receipt shows Cess, a return reverses it', async ({ page }) => {
     await readyHome(page)

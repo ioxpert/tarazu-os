@@ -16,7 +16,7 @@ export interface SyncSnapshot {
   authProblem: string | null
   /** Last whole-request upload failure that retrying will not fix (e.g. 403 local_only_mode). */
   uploadProblem: { status: number; code: string; detail: string } | null
-  /** Rejected/flagged operations the merchant has not acknowledged. */
+  /** Entries the owner must fix or check; notices that settle themselves are not counted. */
   openIssues: number
   storagePersistent: boolean | null
   /** Has a runtime been started (config present)? Without one nothing syncs. */

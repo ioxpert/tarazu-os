@@ -298,6 +298,12 @@ class RejectionsIT extends ApiIT {
 		dismiss(seed, seed.owner(), c.rejectedOp(), "test bill").andExpect(status().isNoContent());
 		assertThat(count(seed, "SELECT count(*) FROM audit_log WHERE action = 'operation.dismissed' AND reason = 'test bill'")).isEqualTo(1);
 		assertThat(deviceList(seed)).isEmpty();
+		// every counter must learn of it, to take the bill out of its own totals
+		var dismissed = json.readTree(mvc.perform(get("/v1/sync/rejected?status=dismissed").header("X-Tenant-Id", seed.tenant())).andExpect(status().isOk())
+				.andReturn().getResponse().getContentAsString());
+		assertThat(dismissed).hasSize(1);
+		assertThat(dismissed.get(0).get("operationId").asString()).isEqualTo(c.rejectedOp().toString());
+		mvc.perform(get("/v1/sync/rejected?status=applied").header("X-Tenant-Id", seed.tenant())).andExpect(status().isBadRequest());
 
 		// support can still bring it back
 		reapply(seed, seed.owner(), c.rejectedOp(), m("payloadPatch", m("number", 8), "reason", "was real")).andExpect(status().isOk());

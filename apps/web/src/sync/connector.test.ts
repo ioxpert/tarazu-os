@@ -169,6 +169,20 @@ describe('TarazuConnector.uploadData', () => {
     expect(stats().completed).toBe(3)
   })
 
+  it('an entry the server already refused is recorded when the first answer was lost, others are not', async () => {
+    const { db, stats } = fakeDb(function* () {
+      for (let i = 1; i <= 4; i++) yield opEntry(i)
+    })
+    const dup = (n: number, originalStatus: string) => ({ operationId: `op-${n}`, status: 'duplicate', originalStatus })
+    const fetchImpl = vi.fn(async () =>
+      ok({ accepted: 0, duplicates: 4, rejected: 0, deferred: 0, flagged: 0, results: [dup(1, 'rejected'), dup(2, 'applied'), dup(3, 'dismissed'), dup(4, 'deferred')] }),
+    ) as unknown as typeof fetch
+    const { c, s } = connector(fetchImpl)
+    await c.uploadData(db)
+    expect(stats().executed.map((e) => e.params?.slice(0, 2))).toEqual([['op-1', 'rejected']])
+    expect(s.calls.issues).toHaveLength(1)
+  })
+
   it.each([500, 502, 503, 429])('keeps the queue and throws on HTTP %i so PowerSync retries', async (status) => {
     const { db, stats } = fakeDb(function* () {
       yield opEntry(1)

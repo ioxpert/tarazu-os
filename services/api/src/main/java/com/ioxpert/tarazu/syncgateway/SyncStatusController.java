@@ -90,11 +90,13 @@ class SyncStatusController {
 
 	/**
 	 * What needs fixing, for the counter's screen: no staff PIN and no raw payload, only enough to say which entry it is.
-	 * A device sees its whole store, so the entries of a phone that was replaced stay visible.
+	 * A device sees its whole store, so the entries of a phone that was replaced stay visible. Dismissed entries are listed on request, so every counter
+	 * can take them out of its own totals.
 	 */
 	@GetMapping("/rejected")
 	@Transactional(readOnly = true)
-	List<RejectedItem> rejected(@RequestParam(defaultValue = "100") int limit) {
+	List<RejectedItem> rejected(@RequestParam(defaultValue = "rejected") @Pattern(regexp = "rejected|dismissed") String status,
+			@RequestParam(defaultValue = "100") int limit) {
 		tenantSession.bindCurrentTenant();
 		UUID store = TenantContext.principal().storeId();
 		return jdbc.sql("""
@@ -102,9 +104,9 @@ class SyncStatusController {
 				       o.payload::text AS payload
 				FROM operation_log o JOIN operation_result r ON r.tenant_id = o.tenant_id AND r.operation_id = o.operation_id
 				LEFT JOIN device d ON d.tenant_id = o.tenant_id AND d.id = o.device_id
-				WHERE r.status = 'rejected' AND (CAST(:store AS uuid) IS NULL OR o.store_id = :store)
+				WHERE r.status = :status AND (CAST(:store AS uuid) IS NULL OR o.store_id = :store)
 				ORDER BY o.received_at DESC, o.local_seq DESC LIMIT :limit
-				""").param("store", store).param("limit", Math.max(1, Math.min(limit, 500)))
+				""").param("status", status).param("store", store).param("limit", Math.max(1, Math.min(limit, 500)))
 				.query((rs, n) -> {
 					JsonNode p = json.readTree(rs.getString("payload"));
 					Long total = number(p, "totalPaise");

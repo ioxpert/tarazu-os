@@ -233,7 +233,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Operations the server rejected (action required on the device) */
+        /**
+         * Operations the server rejected (action required on the device)
+         * @description For a device, its whole store. `status=dismissed` lists what an owner left out instead, so every counter can
+         *     take it out of its own totals.
+         */
         get: operations["listRejectedOperations"];
         put?: never;
         post?: never;
@@ -2138,6 +2142,7 @@ export interface operations {
     listRejectedOperations: {
         parameters: {
             query?: {
+                status?: "rejected" | "dismissed";
                 limit?: number;
             };
             header?: never;
@@ -2155,6 +2160,7 @@ export interface operations {
                     "application/json": components["schemas"]["RejectedOperation"][];
                 };
             };
+            400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
         };
     };

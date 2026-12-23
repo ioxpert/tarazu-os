@@ -336,8 +336,12 @@ paths:
     get:
       operationId: listRejectedOperations
       summary: Operations the server rejected (action required on the device)
+      description: |
+        For a device, its whole store. `status=dismissed` lists what an owner left out instead, so every counter can
+        take it out of its own totals.
       tags: [sync]
       parameters:
+        - { name: status, in: query, schema: { type: string, enum: [rejected, dismissed], default: rejected } }
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 500, default: 100 } }
       responses:
         '200':
@@ -348,6 +352,8 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/RejectedOperation'
+        '400':
+          $ref: '#/components/responses/Problem'
         '401':
           $ref: '#/components/responses/Problem'
   /v1/sync/rejections:

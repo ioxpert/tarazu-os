@@ -27,6 +27,7 @@ const HistoryScreen = lazy(() => import('./ui/History'))
 const ReportsScreen = lazy(() => import('./ui/Reports'))
 const GstSummaryScreen = lazy(() => import('./ui/GstSummary'))
 const ShiftScreen = lazy(() => import('./ui/Shift'))
+const IssuesScreen = lazy(() => import('./ui/Issues'))
 const SettingsScreen = lazy(() => import('./ui/Settings'))
 const SetupScreen = lazy(() => import('./ui/Setup'))
 const Welcome = lazy(() => import('./ui/Welcome'))
@@ -84,6 +85,7 @@ function Routes() {
     case 'history': return <HistoryScreen />
     case 'reports': return route.segments[1] === 'gst' ? <GstSummaryScreen /> : <ReportsScreen />
     case 'shift': return <ShiftScreen />
+    case 'issues': return <IssuesScreen />
     case 'settings': return <SettingsScreen />
     case 'demo': return HARNESS_ENABLED ? <DemoDataScreen /> : <HomeScreen />
     default: return <HomeScreen />

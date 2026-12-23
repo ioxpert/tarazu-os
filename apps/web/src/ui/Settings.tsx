@@ -3,17 +3,20 @@ import { useTranslation } from 'react-i18next'
 import { savePolicy } from '../billing/policy'
 import { LANGUAGES, setLanguage, storedLanguage, type LanguageCode } from '../i18n'
 import { SyncStatusBadge } from '../sync/SyncStatusBadge'
+import { useSyncSnapshot } from '../sync/syncStore'
 import { useApp } from './app'
 import { ApprovalModal } from './common'
 import { Banner, Button, Header, Screen } from './components'
 import { DataSettings } from './DataSettings'
 import { PairCounter } from './PairCounter'
+import { navigate } from './router'
 import { ShopSettings } from './ShopSettings'
 import { connectPrinter, DEFAULT_PRINTER, loadPrinterSettings, savePrinterSettings, type PrinterSettings } from './printing'
 
 export default function SettingsScreen() {
   const { t } = useTranslation()
   const app = useApp()
+  const { openIssues } = useSyncSnapshot()
   const [lang, setLang] = useState<LanguageCode>(storedLanguage())
   const [rounding, setRounding] = useState(app.profile.rounding)
   const [maxDiscount, setMaxDiscount] = useState(String(app.policy.maxCashierDiscountBp / 100))
@@ -109,6 +112,10 @@ export default function SettingsScreen() {
         <section className="field">
           <span className="label">{t('settings.sync')}</span>
           <SyncStatusBadge />
+          <button type="button" className="row" onClick={() => navigate('/issues')} data-testid="open-issues">
+            <span className="row-main"><span className="row-title">{t('issues.row')}</span></span>
+            <span className="muted">{openIssues > 0 ? t('issues.rowCount', { count: openIssues }) : t('issues.rowNone')}</span>
+          </button>
         </section>
       </div>
       {askOwner && app.db && (

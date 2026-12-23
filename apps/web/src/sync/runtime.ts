@@ -1,8 +1,10 @@
 import { PowerSyncDatabase, WASQLiteVFS } from '@powersync/web'
 import { clearSyncConfig, loadSyncConfig, type SyncConfig } from './config'
 import { TarazuConnector, type SyncSignals } from './connector'
+import { countOpenIssues, pullIssues } from './issues'
 import { OpLogWriter } from './oplog'
 import { schema } from './schema'
+import type { LocalDb } from './schemaDb'
 import { syncStore } from './syncStore'
 
 /**
@@ -19,8 +21,8 @@ export interface SyncRuntime {
   connect(): Promise<void>
   /** Stops syncing but keeps every local row. */
   disconnect(): Promise<void>
-  /** Marks all open server issues as seen. */
-  acknowledgeIssues(): Promise<void>
+  /** Makes the issue list the server's. Resolves to false when the server could not be asked; the list then stays. */
+  pullIssues(): Promise<boolean>
 }
 
 const DB_FILENAME = 'tarazu.db'
@@ -76,9 +78,26 @@ async function start(): Promise<SyncRuntime> {
     const [pending, bills, issues] = await Promise.all([
       pendingOperations(db),
       pendingBills(db),
-      db.get<{ n: number }>('SELECT count(*) AS n FROM op_issue WHERE acknowledged_at IS NULL'),
+      countOpenIssues(db as unknown as LocalDb),
     ])
-    syncStore.update({ pendingOps: pending, pendingBills: bills, openIssues: issues.n })
+    syncStore.update({ pendingOps: pending, pendingBills: bills, openIssues: issues })
+  }
+
+  // one at a time, so an older answer never overwrites a newer one
+  let pulling: Promise<unknown> = Promise.resolve()
+  const pull = (): Promise<boolean> => {
+    const next = pulling.then(async () => {
+      try {
+        await pullIssues(db as unknown as LocalDb, config)
+        return true
+      } catch {
+        return false
+      } finally {
+        await refresh().catch(() => undefined)
+      }
+    })
+    pulling = next
+    return next
   }
 
   const signals: SyncSignals = {
@@ -88,7 +107,7 @@ async function start(): Promise<SyncRuntime> {
       if (code) void db.disconnect()
     },
     setUploadProblem: (uploadProblem) => syncStore.update({ uploadProblem }),
-    issuesChanged: () => void refresh(),
+    issuesChanged: () => void pull(),
     uploaded: () => void refresh(),
   }
   const connector = new TarazuConnector({ apiBase: config.apiBase, deviceToken: config.deviceToken, signals })
@@ -118,10 +137,7 @@ async function start(): Promise<SyncRuntime> {
     refresh,
     connect: () => db.connect(connector),
     disconnect: () => db.disconnect(),
-    async acknowledgeIssues() {
-      await db.execute("UPDATE op_issue SET acknowledged_at = ? WHERE acknowledged_at IS NULL", [new Date().toISOString()])
-      await refresh()
-    },
+    pullIssues: pull,
   }
   void runtime.connect().catch((e) => console.warn('sync connect failed; will stay local until retried', e))
   return runtime

@@ -56,6 +56,7 @@ async function refreshFromServer(rt: SyncRuntime, onProfile: (p: MerchantProfile
   const timeout = () => AbortSignal.timeout(4000)
   // on its own, not behind the calls below: approvals should not wait for them
   void refreshApprovers(rt.db as unknown as LocalDb, rt.config)
+  void rt.pullIssues()
   try {
     const res = await fetch(`${apiBase}/v1/identity/me`, { headers, signal: timeout() })
     if (res.ok) {

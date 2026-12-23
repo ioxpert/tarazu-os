@@ -63,7 +63,7 @@ export default function SyncHarness() {
     if (!runtime) return
     let live = true
     runtime.db
-      .getAll<Issue>('SELECT id, severity, code, detail, entity_type, created_at FROM op_issue WHERE acknowledged_at IS NULL ORDER BY created_at DESC LIMIT 50')
+      .getAll<Issue>('SELECT id, severity, code, detail, entity_type, created_at FROM op_issue ORDER BY created_at DESC LIMIT 50')
       .then((rows) => live && setIssues(rows))
       .catch(() => undefined)
     return () => {
@@ -172,7 +172,6 @@ export default function SyncHarness() {
           </li>
         ))}
       </ul>
-      {issues.length > 0 && runtime && <button onClick={() => void runtime.acknowledgeIssues()}>Acknowledge all</button>}
     </main>
   )
 }

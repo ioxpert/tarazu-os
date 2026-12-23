@@ -5,6 +5,7 @@ import java.util.UUID;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -22,7 +23,8 @@ import tools.jackson.databind.JsonNode;
 @RequestMapping("/v1/sync/rejections")
 class RejectionController {
 
-	record ReapplyRequest(JsonNode payloadPatch, @NotBlank @Size(max = 500) String reason) {
+	record ReapplyRequest(JsonNode payloadPatch, @NotBlank @Size(max = 500) String reason,
+			@Pattern(regexp = "rejected|dismissed") String expectedStatus) {
 	}
 
 	record DismissRequest(@NotBlank @Size(max = 500) String reason) {
@@ -42,7 +44,7 @@ class RejectionController {
 	@PostMapping("/{operationId}/reapply")
 	UploadResponse.OperationResult reapply(@PathVariable UUID operationId, @Valid @RequestBody ReapplyRequest body) {
 		// it can now wake stock and khata entries, whose hot rows a concurrent upload may hold
-		return SyncUploadService.retrying(() -> service.reapply(operationId, body.payloadPatch(), body.reason()));
+		return SyncUploadService.retrying(() -> service.reapply(operationId, body.payloadPatch(), body.reason(), body.expectedStatus()));
 	}
 
 	@PostMapping("/{operationId}/dismiss")

@@ -8,7 +8,7 @@ export function SyncStatusBadge() {
   const info = deriveSyncState(snapshot)
   const { t } = useTranslation()
   const detail = [...info.reasons, ...info.warnings].map((m) => t(m.key, m.values)).join(' ')
-  return (
+  const badge = (
     <span role="status" aria-live="polite" className="sync-badge" data-state={info.state} title={detail}>
       <strong>{t(info.labelKey)}</strong>
       {snapshot.pendingOps > 0 && (
@@ -20,4 +20,7 @@ export function SyncStatusBadge() {
       <span className="sr-only"> {detail}</span>
     </span>
   )
+  // what needs doing is one tap away
+  if (info.state !== 'action_required') return badge
+  return <a href="#/issues" className="sync-badge-link" data-testid="sync-badge-link">{badge}</a>
 }

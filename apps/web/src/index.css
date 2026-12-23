@@ -120,6 +120,9 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .sync-badge[data-state='backed_up'] { color: #166534; }
 .sync-badge[data-state='saved_on_device'] { color: #92400e; }
 .sync-badge[data-state='action_required'] { color: #b91c1c; font-weight: 600; }
+.sync-badge-link { display: inline-flex; align-items: center; min-height: 48px; min-width: 48px; text-decoration: none; }
+.issue { display: grid; gap: 6px; padding: 12px; border: 2px solid var(--line); border-radius: 12px; background: var(--surface); overflow-wrap: anywhere; }
+.issue-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .shell { max-width: 36rem; margin: 0 auto; padding: 2rem 1rem; }
 .tagline { margin: 0 0 1.5rem; opacity: .75; }
 .status { list-style: none; padding: 0; display: grid; gap: .5rem; }

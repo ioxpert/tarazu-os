@@ -152,19 +152,23 @@ export class TarazuConnector {
     const byId = new Map(ops.map((o) => [o.operationId, o]))
     let added = false
     for (const result of response.results) {
-      if (result.status !== 'rejected' && result.status !== 'flagged') continue
+      // "duplicate" of a refused entry: the answer that said so was lost, so this is the first the phone hears of it
+      const status = result.status === 'duplicate' && result.originalStatus === 'rejected' ? 'rejected' : result.status
+      if (status !== 'rejected' && status !== 'flagged') continue
       const op = byId.get(result.operationId)
       await db.execute(
-        `INSERT OR REPLACE INTO op_issue (id, severity, code, detail, entity_type, entity_id, created_at, acknowledged_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, NULL)`,
+        `INSERT OR REPLACE INTO op_issue (id, severity, code, detail, entity_type, entity_id, created_at, operation_id, op_type)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           result.operationId,
-          result.status,
+          status,
           result.code ?? null,
           result.message ?? null,
           op?.entityType ?? null,
           op?.entityId ?? null,
           new Date().toISOString(),
+          result.operationId,
+          op?.opType ?? null,
         ],
       )
       added = true

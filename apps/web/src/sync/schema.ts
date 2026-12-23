@@ -209,16 +209,23 @@ export const READ_MODEL_TABLES = {
 /** id = key. Keys: next_local_seq, last_hlc. */
 const deviceState = new Table({ value: column.text }, { localOnly: true })
 
-/** Server verdicts that need a human: rejected ops and flagged ops. id = operation id. */
+/** What the server refused or wants someone to look at (see issues.ts). id = operation id, or flag id once pulled. */
 const opIssue = new Table(
   {
     severity: column.text, // 'rejected' | 'flagged'
-    code: column.text,
+    code: column.text, // refusal code or flag kind
     detail: column.text,
     entity_type: column.text,
     entity_id: column.text,
+    operation_id: column.text,
+    op_type: column.text,
+    series: column.text,
+    label: column.text,
+    name: column.text,
+    amount_paise: column.integer,
+    party_id: column.text,
+    device_code: column.text,
     created_at: column.text,
-    acknowledged_at: column.text,
   },
   { localOnly: true },
 )

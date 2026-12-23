@@ -57,6 +57,8 @@ export function QrSvg({ matrix, size = 200, label }: { matrix: boolean[][]; size
 export interface ApprovalResult {
   approverUserId: string
   reason: string
+  /** Only when the modal is given `online`: the server checks it too. Never store or log it. */
+  pin?: string
 }
 
 /**
@@ -71,6 +73,7 @@ export function ApprovalModal({
   defaultReason = '',
   explain,
   askReason = true,
+  online = false,
 }: {
   db: LocalDb
   title: string
@@ -80,6 +83,8 @@ export function ApprovalModal({
   explain?: string
   /** false where the approval is not written to any log, so there is nothing to give a reason for */
   askReason?: boolean
+  /** The approval is for a call to the server, which needs the PIN itself */
+  online?: boolean
 }) {
   const { t } = useTranslation()
   const [pin, setPin] = useState('')
@@ -100,7 +105,7 @@ export function ApprovalModal({
     setBusy(true)
     const r = await verifyOwnerPinGuarded(db, null, pin)
     setBusy(false)
-    if (r.ok) onApproved({ approverUserId: r.approverUserId, reason: reason.trim() })
+    if (r.ok) onApproved({ approverUserId: r.approverUserId, reason: reason.trim(), ...(online ? { pin } : {}) })
     else {
       setProblem(r.error)
       setPin('')

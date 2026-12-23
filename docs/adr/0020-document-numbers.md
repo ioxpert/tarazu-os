@@ -27,3 +27,9 @@ Issued documents keep the number they were issued with. Changing the format late
 ## Consequences
 A counter that switches to its code starts that series at 1. A chartered accountant still has to confirm the format,
 including starting a new series in the middle of a financial year.
+
+## Addendum: a phone that lost its database (WP3)
+A browser can clear the database (OPFS) and keep the settings. Such a counter would number bills and entries from 1 again and
+clash with what it already sent. The database therefore carries the counter's id and the settings remember that it did
+(`sync/dataLoss.ts`). When they disagree the app closes selling, says what happened, and sign-in registers a **new** device with
+its own code. The new counter uses a new database file; the old file is never deleted, as it may hold sales that were not sent.

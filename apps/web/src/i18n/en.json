@@ -926,5 +926,13 @@
       "not_allowed": "Only the owner can do this.",
       "failed": "That did not work. Nothing was changed. Try again."
     }
+  },
+  "dataLost": {
+    "title": "This phone's records are gone",
+    "what": "The browser on this phone cleared the app’s data. You cannot sell on this phone until you sign in again.",
+    "safe": "Entries that were backed up are safe.",
+    "gone": "Entries that were still waiting for backup are gone. Check your paper notes for the last sales.",
+    "notYet": "Items, stock and khata do not come back to this phone yet. You will have to add your items again.",
+    "next": "You need internet to sign in. This phone then starts as a new counter, with its own bill numbers."
   }
 }

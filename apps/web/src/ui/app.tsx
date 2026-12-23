@@ -10,11 +10,12 @@ import { loadCatalogue, loadPopularity } from '../catalogue/repo'
 import { CatalogueIndex } from '../catalogue/search'
 import type { CatalogueItem } from '../catalogue/types'
 import { adoptDeviceCode, hasSyncConfig, loadSyncConfig, type SyncConfig } from '../sync/config'
+import { DataLostError } from '../sync/dataLoss'
 import type { SyncRuntime } from '../sync/runtime'
 import type { LocalDb } from '../sync/schemaDb'
 import { refreshApprovers } from './refresh'
 
-export type AppStatus = 'no_config' | 'starting' | 'ready' | 'error'
+export type AppStatus = 'no_config' | 'starting' | 'ready' | 'error' | 'data_lost'
 
 export interface AppValue {
   status: AppStatus
@@ -169,6 +170,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       })
       .catch((e: unknown) => {
         if (!live) return
+        if (e instanceof DataLostError) return setStatus('data_lost')
         setError(e instanceof Error ? e.message : String(e))
         setStatus('error')
       })

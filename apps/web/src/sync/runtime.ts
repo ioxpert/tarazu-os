@@ -1,6 +1,7 @@
 import { PowerSyncDatabase, WASQLiteVFS } from '@powersync/web'
-import { clearSyncConfig, loadSyncConfig, type SyncConfig } from './config'
+import { clearSyncConfig, databaseFile, loadSyncConfig, type SyncConfig } from './config'
 import { TarazuConnector, type SyncSignals } from './connector'
+import { checkDatabase, DataLostError } from './dataLoss'
 import { countOpenIssues, pullIssues } from './issues'
 import { OpLogWriter } from './oplog'
 import { schema } from './schema'
@@ -25,7 +26,6 @@ export interface SyncRuntime {
   pullIssues(): Promise<boolean>
 }
 
-const DB_FILENAME = 'tarazu.db'
 const REFRESH_MS = 2000
 
 let runtimePromise: Promise<SyncRuntime> | null = null
@@ -70,9 +70,13 @@ async function start(): Promise<SyncRuntime> {
 
   const db = new PowerSyncDatabase({
     schema,
-    database: { dbFilename: DB_FILENAME, vfs: WASQLiteVFS.OPFSCoopSyncVFS, enableMultiTabs: typeof SharedWorker !== 'undefined' },
+    database: { dbFilename: databaseFile(), vfs: WASQLiteVFS.OPFSCoopSyncVFS, enableMultiTabs: typeof SharedWorker !== 'undefined' },
   })
   await db.init()
+  if ((await checkDatabase(db as unknown as LocalDb, config)) === 'lost') {
+    await db.close()
+    throw new DataLostError()
+  }
 
   const refresh = async () => {
     const [pending, bills, issues] = await Promise.all([

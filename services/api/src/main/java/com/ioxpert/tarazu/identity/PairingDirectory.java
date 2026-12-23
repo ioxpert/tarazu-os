@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 
+import com.ioxpert.tarazu.tenancy.ClientAddress;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
@@ -49,11 +50,18 @@ class PairingDirectory {
 
 	/** Failed redemptions are counted by address and across the deployment: a wrong guess maps to no row, so there is nothing per code to count. */
 	boolean hasRoom(String address, int maxPerAddress, int maxOverall, int windowMinutes) {
-		return peek("pairing-address", address, maxPerAddress, windowMinutes) && peek("pairing-throttle", OVERALL, maxOverall, windowMinutes);
+		String wider = ClientAddress.widerNetwork(address);
+		return peek("pairing-address", address, maxPerAddress, windowMinutes)
+				&& (wider == null || peek("pairing-address", wider, maxPerAddress * ClientAddress.WIDER_FACTOR, windowMinutes))
+				&& peek("pairing-throttle", OVERALL, maxOverall, windowMinutes);
 	}
 
 	void recordFailure(String address, int windowMinutes) {
 		keys.hit("pairing-address", address, Integer.MAX_VALUE, windowMinutes);
+		String wider = ClientAddress.widerNetwork(address);
+		if (wider != null) {
+			keys.hit("pairing-address", wider, Integer.MAX_VALUE, windowMinutes);
+		}
 		keys.hit("pairing-throttle", OVERALL, Integer.MAX_VALUE, windowMinutes);
 	}
 

@@ -21,6 +21,8 @@ import org.springframework.stereotype.Component;
 @Component
 public class ClientAddress {
 
+	public static final int WIDER_FACTOR = 4;
+
 	private static final String OCTET = "(25[0-5]|2[0-4]\\d|1?\\d?\\d)";
 	private static final Pattern IPV4 = Pattern.compile(OCTET + "(\\." + OCTET + "){3}");
 	private static final Pattern IPV6 = Pattern.compile("[0-9A-Fa-f:.]*:[0-9A-Fa-f:.]*");
@@ -64,6 +66,18 @@ public class ClientAddress {
 			address = before;
 		}
 		return display(address);
+	}
+
+	/**
+	 * The /48 around an IPv6 address given by {@link #of}, null for anything else. One line can hold hundreds of /64 networks,
+	 * so a limit per address has to be followed by one on this, {@link #WIDER_FACTOR} times as loose.
+	 */
+	public static String widerNetwork(String address) {
+		if (!address.endsWith(":/64")) {
+			return null;
+		}
+		String[] groups = address.split(":");
+		return groups[0] + ":" + groups[1] + ":" + groups[2] + "::/48";
 	}
 
 	private boolean isTrusted(byte[] address) {

@@ -54,10 +54,28 @@ describe('a phone that lost its data', () => {
   it('signing in again forgets the old counter and leaves its file alone', () => {
     saveSyncConfig(config({ dbMarked: true }))
     expect(databaseFile()).toBe('tarazu.db')
-    startOnFreshDatabase()
+    expect(startOnFreshDatabase(IDENTITY.deviceId)).toBe(true)
     expect(loadSyncConfig()).toBeNull()
     const next = databaseFile()
     expect(next).toMatch(/^tarazu-[0-9a-f-]{36}\.db$/)
     expect(databaseFile()).toBe(next)
+  })
+
+  it('a second tab left open on the "gone" screen cannot throw away the new counter', () => {
+    saveSyncConfig(config({ dbMarked: true }))
+    startOnFreshDatabase(IDENTITY.deviceId)
+    const file = databaseFile()
+    saveSyncConfig(config({ deviceId: 'new-counter' }))
+    expect(startOnFreshDatabase(IDENTITY.deviceId)).toBe(false)
+    expect(loadSyncConfig()?.deviceId).toBe('new-counter')
+    expect(databaseFile()).toBe(file)
+  })
+
+  it('a second tab, while the first is still signing in, keeps the file already chosen', () => {
+    saveSyncConfig(config({ dbMarked: true }))
+    startOnFreshDatabase(IDENTITY.deviceId)
+    const file = databaseFile()
+    expect(startOnFreshDatabase(IDENTITY.deviceId)).toBe(true)
+    expect(databaseFile()).toBe(file)
   })
 })

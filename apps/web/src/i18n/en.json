@@ -788,7 +788,7 @@
       "code_expired": "That code has expired. Ask for a new one.",
       "too_many_attempts": "Too many wrong codes. Ask for a new one.",
       "resend_too_soon": "Please wait a moment before asking for another code.",
-      "too_many_requests": "Too many codes requested for this contact. Try again later.",
+      "too_many_requests": "Too many codes requested. Try again in an hour.",
       "contact_in_use": "That email or phone already has an account. Sign in instead.",
       "contact_required": "Please enter the email or phone number this server needs.",
       "contact_needed": "Enter an email, a phone number, or both.",

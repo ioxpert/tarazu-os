@@ -48,6 +48,14 @@ class ClientAddressTest {
 	}
 
 	@Test
+	void anIpv6CustomerAlsoHasAWiderNetwork() {
+		assertThat(ClientAddress.widerNetwork(of("", "2001:db8:1:2::1"))).isEqualTo("2001:db8:1::/48");
+		assertThat(ClientAddress.widerNetwork(of("", "2001:db8:1:ffff::1"))).isEqualTo("2001:db8:1::/48");
+		assertThat(ClientAddress.widerNetwork("203.0.113.9")).isNull();
+		assertThat(ClientAddress.widerNetwork("unknown")).isNull();
+	}
+
+	@Test
 	void aMistypedProxyListStopsTheStart() {
 		assertThatThrownBy(() -> new ClientAddress("10.0.0.0/99")).isInstanceOf(IllegalArgumentException.class);
 		assertThatThrownBy(() -> new ClientAddress("my-proxy")).isInstanceOf(IllegalArgumentException.class);

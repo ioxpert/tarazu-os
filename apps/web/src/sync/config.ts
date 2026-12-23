@@ -63,11 +63,16 @@ export function databaseFile(): string {
 
 /**
  * Forgets this counter, so the next sign-in registers a new one, with its own counter code and an empty database of its
- * own. The old file is left where it is: it may hold sales that never reached the server.
+ * own. The old file is left where it is: it may hold sales that never reached the server. Only the counter found lost is
+ * forgotten: when another tab has already set up a new one, that one stays and this returns false.
  */
-export function startOnFreshDatabase(): void {
+export function startOnFreshDatabase(lostDeviceId: string | null): boolean {
+  const current = loadSyncConfig()
+  if (!current) return true
+  if (current.deviceId !== lostDeviceId) return false
   localStorage.setItem(DB_KEY, `tarazu-${crypto.randomUUID()}.db`)
   clearSyncConfig()
+  return true
 }
 
 export function hasSyncConfig(): boolean {

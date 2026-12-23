@@ -40,7 +40,7 @@ N x 300 / 2^40 (for 100 outstanding codes, about 3 in 1e8), a code lives 10 minu
 log and can revoke the device at once (ADR 0004). A device token stays the long-lived credential; the code only mints it.
 
 ## Consequences
-- One address that floods wrong codes blocks only itself. Someone with thirty or more addresses can still pause pairing for everyone for a window. That is a
+- One address that floods wrong codes blocks only itself. Someone with thirty or more unrelated addresses (eight IPv6 /48 networks) can still pause pairing for everyone for a window. That is a
   nuisance, not a breach, and it does not touch billing or sync (devices already paired are unaffected).
 - Operators need `OTP_PEPPER` set (already required for OTP).
 - A QR carrying the code and server URL, and the owner screen that shows the code, are separate slices. This ADR ships the
@@ -51,5 +51,5 @@ log and can revoke the device at once (ADR 0004). A device token stays the long-
 - The first version had one budget of 30 for the whole deployment, so a single person could stop every shop from pairing.
 - `tenancy.ClientAddress` decides the address for both limits (codes, ADR 0007, and pairing). `X-Forwarded-For` is believed only
   when the direct caller is in `TRUSTED_PROXIES`, read from the right. **A deployment behind a proxy must set it**, or all
-  customers count as one address. IPv6 is cut to its /64. A shared mobile address is normal in India, hence the loose limits.
+  customers count as one address. IPv6 is cut to its /64, and the /48 around it has a limit of its own, four times as loose. A shared mobile address is normal in India, hence the loose limits.
 - Addresses are personal data: they are kept only as keyed hashes in `otp_throttle`, and rows go after two days.

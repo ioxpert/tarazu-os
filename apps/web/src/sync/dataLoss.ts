@@ -6,7 +6,7 @@ const MARKER = 'db_marker'
 
 /** The database on this phone is gone, or is not this counter's. Nothing may be sold on it. */
 export class DataLostError extends Error {
-  constructor() {
+  constructor(readonly deviceId: string) {
     super('the local database is missing')
   }
 }

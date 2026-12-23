@@ -73,6 +73,32 @@ class OtpLimitsIT extends ApiIT {
 		assertThat(ask(victim, "203.0.113.30")).isEqualTo(429);
 	}
 
+	/** A home line gets 256 or more /64 networks; together they must not spend what every shop shares. */
+	@Test
+	void oneIpv6CustomerWithManyNetworksIsStoppedWhileOthersContinue() throws Exception {
+		settings.setMaxPerAddress(1);
+		int accepted = 0;
+		for (int i = 0; i < 8; i++) {
+			accepted += ask(someone(), "2001:db8:1:" + i + "::1") == 202 ? 1 : 0;
+		}
+		assertThat(accepted).isEqualTo(4);
+		assertThat(ask(someone(), "2001:db8:2:1::1")).isEqualTo(202);
+	}
+
+	@Test
+	void aRefusedResendLeavesTheCodeInHandWorking() throws Exception {
+		String contact = someone();
+		var started = mvc.perform(post("/v1/auth/signup/start").contentType(MediaType.APPLICATION_JSON)
+				.content(json.writeValueAsString(Map.of("ownerName", "A", "businessName", "B", "email", contact)))).andReturn();
+		String token = json.readTree(started.getResponse().getContentAsString()).get("signupToken").asString();
+		String code = CapturingOtpSender.lastCode(com.ioxpert.tarazu.identity.ContactDirectory.Channel.EMAIL, contact);
+		settings.setMaxPerAddress(1);
+		assertThat(mvc.perform(post("/v1/auth/signup/resend").contentType(MediaType.APPLICATION_JSON)
+				.content(json.writeValueAsString(Map.of("signupToken", token, "channel", "email")))).andReturn().getResponse().getStatus()).isEqualTo(429);
+		assertThat(mvc.perform(post("/v1/auth/signup/verify").contentType(MediaType.APPLICATION_JSON)
+				.content(json.writeValueAsString(Map.of("signupToken", token, "channel", "email", "code", code)))).andReturn().getResponse().getStatus()).isEqualTo(200);
+	}
+
 	@Test
 	void theOverallLimitStopsSending() throws Exception {
 		settings.setMaxOverall(2);

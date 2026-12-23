@@ -58,6 +58,16 @@ class PairingBudgetIT extends ApiIT {
 	}
 
 	@Test
+	void manyIpv6NetworksOfOneCustomerCountTogether() throws Exception {
+		for (int i = 0; i < 3; i++) {
+			redeem("EEEE-EEE" + "ABC".charAt(i), "2001:db8:1:" + i + "::1").andExpect(status().isNotFound());
+		}
+		org.assertj.core.api.Assertions.assertThat(AdminSql.of(env).queryForObject("SELECT max(hits) FROM otp_throttle", Integer.class)).isEqualTo(3);
+		org.assertj.core.api.Assertions.assertThat(AdminSql.of(env).queryForObject("SELECT count(*) FROM otp_throttle WHERE hits = 3", Integer.class))
+				.as("the overall row and the row of the wider network").isEqualTo(2);
+	}
+
+	@Test
 	void manyAddressesTogetherAreStoppedByTheOverallBudget() throws Exception {
 		String code = newCode();
 		for (int i = 0; i < 5; i++) {

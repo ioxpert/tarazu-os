@@ -75,7 +75,7 @@ async function start(): Promise<SyncRuntime> {
   await db.init()
   if ((await checkDatabase(db as unknown as LocalDb, config)) === 'lost') {
     await db.close()
-    throw new DataLostError()
+    throw new DataLostError(config.deviceId)
   }
 
   const refresh = async () => {

@@ -112,13 +112,13 @@ function itemBlocks(l: ReceiptLine, lang: ReceiptLang, cols: number, widthMm: 58
   const rate = money(l.unitPricePaise)
   const amt = money(l.lineTotalPaise)
   if (widthMm === 80) {
-    const nameW = cols - 8 - 9 - 12
+    const nameW = cols - 9 - 9 - 12
     const nameLines = names.flatMap((n) => wrapText(n, nameW))
     nameLines.forEach((n, i) => {
       out.push(
         row('item', [
           { text: n, width: nameW, align: 'left' },
-          { text: i === 0 ? qty : '', width: 8, align: 'right' },
+          { text: i === 0 ? qty : '', width: 9, align: 'right' },
           { text: i === 0 ? rate : '', width: 9, align: 'right' },
           { text: i === 0 ? amt : '', width: 12, align: 'right' },
         ]),
@@ -190,8 +190,8 @@ export function buildReceiptLayout(data: ReceiptData, opts: ReceiptOptions): Rec
   if (opts.widthMm === 80) {
     blocks.push(
       row('colhead', [
-        { text: colHead('item', lang), width: cols - 29, align: 'left' },
-        { text: colHead('qty', lang), width: 8, align: 'right' },
+        { text: colHead('item', lang), width: cols - 30, align: 'left' },
+        { text: colHead('qty', lang), width: 9, align: 'right' },
         { text: colHead('rate', lang), width: 9, align: 'right' },
         { text: colHead('amount', lang), width: 12, align: 'right' },
       ], true),

@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { gzipSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
+import { resolveTaxRule, type TaxRule } from '../../billing/tax'
 import { findDuplicates, parseSize } from '../duplicates'
 import { CatalogueIndex } from '../search'
 import { mkItem } from '../testkit'
@@ -13,6 +14,15 @@ import { deterministicUuid, starterPriceId, starterProductId } from './ids'
 import type { StarterItem, StarterPackFile } from './types'
 
 const fileOf = (name: string) => fileURLToPath(new URL(`./${name}.json`, import.meta.url))
+
+/** The rules the server loads, read from the migration so there is one list. */
+const serverRules: TaxRule[] = [
+  ...readFileSync(fileURLToPath(new URL('../../../../../services/api/src/main/resources/db/migration/V15__tax_rules.sql', import.meta.url)), 'utf8').matchAll(/\('(\d+)', '(?:[^']|'')*', (\d+), '(\d{4}-\d\d-\d\d)'/g),
+].map(([, hsnPrefix, rate, effectiveFrom]) => ({ hsnPrefix, rateBp: Number(rate), cessBp: 0, effectiveFrom }))
+
+it('leaves the right rate on a feeding bottle saved by an earlier pack under 3924', () => expect(resolveTaxRule(serverRules, '3924', '2026-12-23')).toBeNull())
+
+it('reads the server rules', () => expect(serverRules.length).toBeGreaterThan(40))
 
 describe.each([
   ['grocery', 500],
@@ -84,6 +94,14 @@ describe.each([
       expect(i.mrpPaise, i.packSku).toBeLessThan(5_000_000)
       expect(i.indicativeTaxRateBp).toBeGreaterThanOrEqual(0)
       expect(i.indicativeTaxRateBp).toBeLessThanOrEqual(5000)
+    }
+  })
+
+  it('bills every item at the rate shown on it, whether or not the phone has the server rules', () => {
+    for (const i of pack.items) {
+      const rule = resolveTaxRule(serverRules, i.hsn, '2026-12-23')
+      if (rule) expect(rule.rateBp, `${i.packSku} ${i.name}`).toBe(i.indicativeTaxRateBp)
+      expect([0, 500, 1800, 4000], `${i.packSku} ${i.name}`).toContain(i.indicativeTaxRateBp)
     }
   })
 

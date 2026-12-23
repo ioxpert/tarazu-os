@@ -5,14 +5,27 @@ import { APPROVERS_CHANGED, verifyOwnerPinGuarded } from '../billing/approvals'
 import { BillingError } from '../billing/errors'
 import { istDate } from '../billing/numbering'
 import { attachWedgeScanner } from '../catalogue/scanner'
+import { formatRupees } from '../lib/numfmt'
 import type { LocalDb } from '../sync/schemaDb'
 import { Banner, Button, Keypad } from './components'
+import { Icon } from './icons'
 import { useModalHistory } from './modalStack'
 
 /** Wall clock behind a function so render code stays pure (handlers call it when something happens). */
 export const nowMs = (): number => Date.now()
 
 export const todayIst = (): string => istDate(nowMs())
+
+/** Said, never enforced: the shopkeeper decides, and a sale is not held up. */
+export function AboveMrp({ mrpPaise }: { mrpPaise: number }) {
+  const { t } = useTranslation()
+  return (
+    <span className="badge badge-warn" style={{ borderRadius: 12 }} data-testid="above-mrp">
+      <Icon name="warning" size={16} />
+      {t('bill.aboveMrp', { mrp: formatRupees(mrpPaise, { paise: 'auto' }) })}
+    </span>
+  )
+}
 
 /** Turns a thrown error into words. Library errors carry codes only (BillingError.code -> billing.error.<code>). */
 export function errorText(t: TFunction, e: unknown): string {

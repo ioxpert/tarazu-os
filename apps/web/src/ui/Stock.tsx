@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { priceAboveMrp } from '../billing/mrp'
 import { formatQtyMilli, fromBaseMilli } from '../catalogue/uom'
 import { formatRupees } from '../lib/numfmt'
 import { setPrice, pinItem, stockIn } from '../catalogue/repo'
@@ -8,7 +9,7 @@ import { toBaseMilli } from '../catalogue/uom'
 import type { CatalogueItem } from '../catalogue/types'
 import { useApp } from './app'
 import { Banner, Button, Header, Keypad, Screen } from './components'
-import { Modal, useWedgeScanner } from './common'
+import { AboveMrp, Modal, todayIst, useWedgeScanner } from './common'
 import { Icon } from './icons'
 import { navigate } from './router'
 import { CameraScanModal } from './scan'
@@ -169,6 +170,7 @@ export function ItemDetail({ id }: { id: string }) {
             <label className="row"><input type="checkbox" style={{ width: 24, height: 24 }} checked={damage} onChange={(e) => setDamage(e.target.checked)} />{t('stock.countDamage')}</label>
           )}
           <div className="input num" data-testid="stock-display">{text || ' '}</div>
+          {mode === 'price' && item.mrpPaise != null && priceAboveMrp(item, parseRupeesToPaise(text), { rules: app.rules, gstMode: app.profile.gstMode, onDate: todayIst() }) && <AboveMrp mrpPaise={item.mrpPaise} />}
           <Keypad value={text} onChange={setText} decimal />
           <Button variant="primary" onClick={() => void save()} disabled={!text} data-testid="stock-save">{t('common.save')}</Button>
         </Modal>

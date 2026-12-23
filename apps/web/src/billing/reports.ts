@@ -1,3 +1,4 @@
+import { baseUnitSql } from '../catalogue/uom'
 import { PAID_SQL } from './history'
 import { istDate } from './numbering'
 import type { StateReader } from './settings'
@@ -187,7 +188,7 @@ export interface StockReport {
  */
 export async function stockReport(db: StateReader): Promise<StockReport> {
   const rows = await db.getAll<{ pid: string; name: string | null; unit: string | null; qty: number }>(
-    `SELECT b.product_id AS pid, p.name AS name, p.unit AS unit, SUM(b.qty_milli) AS qty
+    `SELECT b.product_id AS pid, p.name AS name, ${baseUnitSql('p')} AS unit, SUM(b.qty_milli) AS qty
      FROM stock_balance b LEFT JOIN product p ON p.id = b.product_id
      WHERE COALESCE(p.active, 1) = 1 GROUP BY b.product_id`,
   )

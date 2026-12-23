@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { priceAboveMrp } from '../billing/mrp'
+import { resolveTaxRule } from '../billing/tax'
 import { lookupBarcode, type ItemPrefill } from '../catalogue/master'
 import { createItem, setPrice, updateItem, type DraftIssue, type ItemPatch } from '../catalogue/repo'
 import { CATEGORY_TILES } from '../catalogue/starterPack/categories'
@@ -9,7 +11,7 @@ import { buildChain, hasUnit, looseSpec, simpleSpec, UNITS } from '../catalogue/
 import { parseRupeesToPaise } from '../lib/numfmt'
 import { useApp } from './app'
 import { Banner, Button, Header, Screen } from './components'
-import { Modal, useWedgeScanner } from './common'
+import { AboveMrp, Modal, todayIst, useWedgeScanner } from './common'
 import { navigate, redirect, useRoute } from './router'
 import { CameraScanModal } from './scan'
 import { Icon } from './icons'
@@ -216,6 +218,13 @@ export default function ItemFormScreen({ editId }: { editId?: string } = {}) {
     }
   }
 
+  const typedMrp = paiseOf(mrp)
+  const overMrp = priceAboveMrp(
+    { loose: current?.loose ?? loose, mrpPaise: typedMrp ?? null, taxInclusive: current?.taxInclusive ?? true, taxRateBp: Math.round(Number(taxRate) * 100) || null, hsn: hsn || null },
+    paiseOf(price),
+    { rules: app.rules, gstMode: app.profile.gstMode, onDate: todayIst() },
+  )
+  const rule = resolveTaxRule(app.rules, hsn, todayIst())
   const issue = (i: DraftIssue) => issues.includes(i)
 
   if (editId && !current) {
@@ -244,6 +253,7 @@ export default function ItemFormScreen({ editId }: { editId?: string } = {}) {
         <div className="field">
           <label htmlFor="if-price">{t('itemForm.price', { unit })}</label>
           <input id="if-price" className="input num" inputMode="decimal" value={price} onChange={(e) => setRetail(e.target.value)} aria-invalid={issue('bad_price')} data-testid="if-price" />
+          {overMrp && <AboveMrp mrpPaise={typedMrp!} />}
           {issue('bad_price') && <span className="error-text" data-testid="price-error"><Icon name="warning" size={16} />{t('itemForm.badPrice')}</span>}
         </div>
         <div className="field">
@@ -271,7 +281,7 @@ export default function ItemFormScreen({ editId }: { editId?: string } = {}) {
             <div className="field"><label htmlFor="if-brand">{t('itemForm.brand')}</label><input id="if-brand" className="input" value={brand} onChange={(e) => setBrand(e.target.value)} /></div>
             <div className="field"><label htmlFor="if-mrp">{t('itemForm.mrp')}</label><input id="if-mrp" className="input num" inputMode="decimal" value={mrp} onChange={(e) => setMrp(e.target.value)} aria-invalid={issue('bad_price')} data-testid="if-mrp" /></div>
             <div className="field"><label htmlFor="if-hsn">{t('itemForm.hsn')}</label><input id="if-hsn" className="input" inputMode="numeric" value={hsn} onChange={(e) => setHsn(e.target.value)} aria-invalid={issue('bad_hsn')} data-testid="if-hsn" /></div>
-            <div className="field"><label htmlFor="if-tax">{t('itemForm.taxRate')}</label><input id="if-tax" className="input num" inputMode="decimal" value={taxRate} onChange={(e) => setTaxRate(e.target.value)} aria-invalid={issue('bad_tax_rate')} /><span className="hint">{t('itemForm.taxRateHint')}</span></div>
+            <div className="field"><label htmlFor="if-tax">{t('itemForm.taxRate')}</label><input id="if-tax" className="input num" inputMode="decimal" value={taxRate} onChange={(e) => setTaxRate(e.target.value)} aria-invalid={issue('bad_tax_rate')} /><span className="hint" data-testid="tax-hint">{rule ? t('itemForm.taxFromHsn', { rate: rule.rateBp / 100 }) : t('itemForm.taxRateHint')}</span></div>
             <div className="field">
               <label htmlFor="if-unit">{t('itemForm.unit')}</label>
               <select id="if-unit" className="input" value={unit} onChange={(e) => setUnit(e.target.value as Unit)} disabled={unitLocked} data-testid="if-unit">

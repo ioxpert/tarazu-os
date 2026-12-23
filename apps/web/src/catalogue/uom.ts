@@ -209,6 +209,12 @@ export function specFromRows(rows: Array<{ unit: Unit; qtyMilli: number; isBase?
   return assertValidUom({ base: base.unit, units: rows.filter((r) => !r.isBase).map(({ unit, qtyMilli }) => ({ unit, qtyMilli })) })
 }
 
+/**
+ * SQL for the unit a product's quantities and prices are in. `unit` is only the one it is usually sold in, which can be
+ * a bigger one, so it is the fallback for a product without a chain.
+ */
+export const baseUnitSql = (alias: string): string => `COALESCE(CASE WHEN json_valid(${alias}.uom) THEN json_extract(${alias}.uom, '$.base') END, ${alias}.unit)`
+
 /** Reads a stored uom (JSON text or object); anything invalid falls back to a plain chain on `fallbackUnit`. */
 export function parseUomOr(raw: unknown, fallbackUnit: Unit): UomSpec {
   try {

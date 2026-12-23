@@ -21,6 +21,8 @@ export interface CartLine {
   /** Price per BASE unit, paise. */
   unitPricePaise: number
   priceSource: 'retail' | 'mrp' | 'customer' | 'manual'
+  /** Printed MRP per base unit. Null or absent when there is none, and always for loose items. */
+  mrpPaise?: number | null
   taxInclusive: boolean
   /** Effective GST rate in basis points (1800 = 18%). 0 for bill of supply / non-GST. */
   taxRateBp: number

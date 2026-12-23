@@ -55,19 +55,44 @@ class SyncUploadIT extends ApiIT {
 		assertThat(count(seed, "SELECT count(*) FROM product")).isEqualTo(1);
 	}
 
+	private static java.util.Map<String, Object> withNewId(java.util.Map<String, Object> op, UUID entity, String name) {
+		var copy = new java.util.LinkedHashMap<>(op);
+		copy.put("operationId", com.ioxpert.tarazu.tenancy.UuidV7.next());
+		copy.put("entityId", entity);
+		copy.put("payload", java.util.Map.of("name", name, "unit", "piece"));
+		return copy;
+	}
+
+	/** A phone whose storage was wiped counts from 1 again: a new entry must not vanish behind an old entry's key. */
 	@Test
-	void sameIdempotencyKeyWithNewOperationIdIsADuplicateNotASecondEffect() throws Exception {
+	void sameKeyWithAnotherOperationIdIsStoredAsRejectedNeverHiddenAsADuplicate() throws Exception {
 		Seed seed = seedTenant();
-		var device = new Ops(seed);
-		UUID product = UUID.randomUUID();
-		var original = device.product(product, "Atta");
+		var original = new Ops(seed).product(UUID.randomUUID(), "Atta");
 		upload(seed, original);
 
-		var retried = new java.util.LinkedHashMap<>(original);
-		retried.put("operationId", com.ioxpert.tarazu.tenancy.UuidV7.next());
-		var response = upload(seed, List.of(retried));
-		assertThat(statusOf(response, 0)).isEqualTo("duplicate");
-		assertThat(count(seed, "SELECT count(*) FROM operation_log")).isEqualTo(1);
+		var other = withNewId(original, UUID.randomUUID(), "Besan");
+		var response = upload(seed, List.of(other));
+		assertThat(statusOf(response, 0)).isEqualTo("rejected");
+		assertThat(response.get("results").get(0).get("code").asString()).isEqualTo("idempotency_key_reused");
+		assertThat(response.get("accepted").asInt()).isEqualTo(1);
+		assertThat(count(seed, "SELECT count(*) FROM product")).isEqualTo(1);
+		assertThat(count(seed, "SELECT count(*) FROM operation_log WHERE operation_id = ? AND payload->>'name' = 'Besan'",
+				other.get("operationId"))).isEqualTo(1);
+
+		var again = upload(seed, List.of(other));
+		assertThat(statusOf(again, 0)).isEqualTo("duplicate");
+		assertThat(again.get("results").get(0).get("originalStatus").asString()).isEqualTo("rejected");
+		assertThat(count(seed, "SELECT count(*) FROM operation_log")).isEqualTo(2);
+	}
+
+	@Test
+	void twoEntriesWithOneKeyInTheSameBatchApplyTheFirstAndKeepTheSecond() throws Exception {
+		Seed seed = seedTenant();
+		var first = new Ops(seed).product(UUID.randomUUID(), "Atta");
+		var second = withNewId(first, UUID.randomUUID(), "Besan");
+		var res = upload(seed, first, second);
+		assertThat(statusOf(res, 0)).isEqualTo("applied");
+		assertThat(statusOf(res, 1)).isEqualTo("rejected");
 	}
 
 	@Test

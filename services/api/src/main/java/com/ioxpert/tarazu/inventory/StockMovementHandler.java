@@ -5,6 +5,7 @@ import java.util.Set;
 import java.util.UUID;
 
 import com.ioxpert.tarazu.identity.Permission;
+import com.ioxpert.tarazu.syncgateway.DocumentRefs;
 import com.ioxpert.tarazu.syncgateway.EntityOperationHandler;
 import com.ioxpert.tarazu.syncgateway.HandlerResult;
 import com.ioxpert.tarazu.syncgateway.InvalidPayloadException;
@@ -23,6 +24,8 @@ class StockMovementHandler implements EntityOperationHandler {
 
 	static final Set<String> REASONS = Set.of("opening", "sale", "purchase", "sale_return", "purchase_return",
 			"adjustment", "transfer_in", "transfer_out", "damage");
+
+	private static final Set<String> DOCUMENTS = Set.of("invoice", "credit_note", "purchase_receipt", "purchase_return");
 
 	private final JdbcClient jdbc;
 
@@ -77,6 +80,7 @@ class StockMovementHandler implements EntityOperationHandler {
 			throw new InvalidPayloadException("Field 'reason' must be one of " + REASONS);
 		}
 		ctx.require("product", productId);
+		DocumentRefs.requireParent(ctx, p, DOCUMENTS);
 
 		int inserted = jdbc.sql("""
 				INSERT INTO stock_movement (id, tenant_id, store_id, product_id, qty_milli, reason, ref_type, ref_id,

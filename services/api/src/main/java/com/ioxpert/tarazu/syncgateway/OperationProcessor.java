@@ -29,7 +29,7 @@ import tools.jackson.databind.json.JsonMapper;
  * batch and a permanently invalid one cannot block a device's queue forever.
  *
  * <p>Every received operation is stored in the immutable operation_log first (idempotent), then applied.
- * Its fate (applied / flagged / deferred / rejected) is kept in operation_result. A deferred operation
+ * Its fate (applied / flagged / deferred / rejected / dismissed) is kept in operation_result. A deferred operation
  * waits for a missing parent entity and is re-applied the moment that parent registers.
  */
 @Component
@@ -125,32 +125,57 @@ class OperationProcessor {
 				.param("payloads", payloads).query(UUID.class).list());
 	}
 
+	/**
+	 * Of operations {@link #storeAll} did not insert, those whose id was never seen: a different entry already used
+	 * their idempotency key (a phone whose storage was wiped counts from 1 again). They must not pass for duplicates, so
+	 * they are kept under a longer key as rejected, where the owner can see and re-apply them.
+	 */
+	Map<UUID, OperationResult> storeReusedKeys(List<Operation> notStored, Map<UUID, String> declaredHlcs, Map<UUID, String> payloadJson) {
+		if (notStored.isEmpty()) {
+			return Map.of();
+		}
+		Set<UUID> known = new HashSet<>(jdbc.sql("SELECT operation_id FROM operation_log WHERE operation_id = ANY(:ids)")
+				.param("ids", notStored.stream().map(Operation::operationId).toArray(UUID[]::new)).query(UUID.class).list());
+		Map<UUID, Operation> unknown = new java.util.LinkedHashMap<>();
+		for (Operation op : notStored) {
+			if (!known.contains(op.operationId())) {
+				unknown.putIfAbsent(op.operationId(), op.withIdempotencyKey(op.idempotencyKey() + "#" + op.operationId()));
+			}
+		}
+		if (unknown.isEmpty()) {
+			return Map.of();
+		}
+		List<Operation> ops = List.copyOf(unknown.values());
+		Set<UUID> stored = storeAll(ops, ops.stream().map(o -> declaredHlcs.get(o.operationId())).toList(),
+				ops.stream().map(o -> payloadJson.get(o.operationId())).toList());
+		Map<UUID, OperationResult> out = new HashMap<>();
+		for (UUID id : stored) {
+			out.put(id, record(unknown.get(id), "rejected", "idempotency_key_reused",
+					"Another entry already used this entry's key; it has been kept for review", null));
+		}
+		return out;
+	}
+
 	/** Acknowledgements for operations that were already stored, looked up in one query. */
 	Map<UUID, OperationResult> duplicateResults(List<Operation> dups) {
 		if (dups.isEmpty()) {
 			return Map.of();
 		}
 		UUID[] ids = dups.stream().map(Operation::operationId).toArray(UUID[]::new);
-		String[] keys = dups.stream().map(Operation::idempotencyKey).toArray(String[]::new);
-		record Known(UUID id, String key, String status) {
+		record Known(UUID id, String status) {
 		}
 		List<Known> known = jdbc.sql("""
-				SELECT o.operation_id, o.idempotency_key, r.status FROM operation_log o
-				JOIN operation_result r ON r.tenant_id = o.tenant_id AND r.operation_id = o.operation_id
-				WHERE o.operation_id = ANY(:ids) OR o.idempotency_key = ANY(:keys)
-				""").param("ids", ids).param("keys", keys)
-				.query((rs, i) -> new Known(rs.getObject("operation_id", UUID.class), rs.getString("idempotency_key"),
-						rs.getString("status")))
+				SELECT operation_id, status FROM operation_result WHERE operation_id = ANY(:ids)
+				""").param("ids", ids)
+				.query((rs, i) -> new Known(rs.getObject("operation_id", UUID.class), rs.getString("status")))
 				.list();
 		Map<UUID, String> byId = new HashMap<>();
-		Map<String, String> byKey = new HashMap<>();
 		for (Known k : known) {
 			byId.put(k.id(), k.status());
-			byKey.put(k.key(), k.status());
 		}
 		Map<UUID, OperationResult> out = new HashMap<>();
 		for (Operation op : dups) {
-			String status = byId.getOrDefault(op.operationId(), byKey.getOrDefault(op.idempotencyKey(), "applied"));
+			String status = byId.getOrDefault(op.operationId(), "applied");
 			out.put(op.operationId(), new OperationResult(op.operationId(), "duplicate", status, null, null));
 		}
 		return out;
@@ -175,7 +200,7 @@ class OperationProcessor {
 					.query((rs, n) -> toOperation(rs))
 					.list();
 			for (Operation op : woken) {
-				apply(op, batch);
+				applyWoken(op, batch);
 			}
 		}
 	}
@@ -204,7 +229,7 @@ class OperationProcessor {
 				return applied;
 			}
 			for (Operation op : stuck) {
-				apply(op, batch);
+				applyWoken(op, batch);
 				applied++;
 			}
 			drainDeferred(batch);
@@ -212,17 +237,53 @@ class OperationProcessor {
 		return applied;
 	}
 
+	/** A parked operation that got into the books after all is no longer stuck. */
+	private void applyWoken(Operation op, Batch batch) {
+		if (!"deferred".equals(apply(op, batch).status())) {
+			jdbc.sql("""
+					UPDATE conflict_flag SET status = 'resolved', resolved_at = now(), resolution_note = 'What it was waiting for arrived'
+					WHERE kind = 'stuck_operation' AND scope_key = :scope AND status = 'open'
+					""").param("scope", op.operationId().toString()).update();
+		}
+	}
+
+	/** Entities that will never exist because an owner dismissed their entry, and whatever waits for those in turn. */
+	private static final String DEAD = """
+			WITH RECURSIVE dead(entity_type, entity_id) AS (
+			    SELECT o.entity_type, o.entity_id FROM operation_result r
+			    JOIN operation_log o ON o.tenant_id = r.tenant_id AND o.operation_id = r.operation_id
+			    WHERE r.status = 'dismissed' AND o.op_type = 'create'
+			    UNION
+			    SELECT o.entity_type, o.entity_id FROM dead d
+			    JOIN operation_result r ON r.status = 'deferred' AND r.waiting_entity_type = d.entity_type AND r.waiting_entity_id = d.entity_id
+			    JOIN operation_log o ON o.tenant_id = r.tenant_id AND o.operation_id = r.operation_id
+			)
+			""";
+
+	/** Marks a rejected operation as left out by the owner; what waits for it stays unapplied and stops asking. */
+	void dismiss(UUID operationId) {
+		jdbc.sql("UPDATE operation_result SET status = 'dismissed', updated_at = now() WHERE operation_id = :id AND status = 'rejected'")
+				.param("id", operationId).update();
+		jdbc.sql(DEAD + """
+				UPDATE conflict_flag f SET status = 'dismissed', resolved_at = now(), resolution_note = 'The entry it belongs to was left out'
+				FROM operation_result r JOIN dead d ON r.waiting_entity_type = d.entity_type AND r.waiting_entity_id = d.entity_id
+				WHERE r.status = 'deferred' AND f.kind = 'stuck_operation' AND f.status = 'open' AND f.operation_id = r.operation_id
+				""").update();
+	}
+
 	/**
 	 * A parent that never arrives (its create was rejected, or the device that owns it was lost) would leave a child
-	 * deferred forever, invisible to the merchant. After {@value #STUCK_DAYS} days it becomes a review flag.
+	 * deferred forever, invisible to the merchant. After {@value #STUCK_DAYS} days it becomes a review flag, unless the
+	 * parent was dismissed.
 	 */
 	private void flagStuck() {
-		jdbc.sql("""
+		jdbc.sql(DEAD + """
 				INSERT INTO conflict_flag (tenant_id, kind, scope_key, entity_type, entity_id, operation_id, detail)
 				SELECT o.tenant_id, 'stuck_operation', o.operation_id::text, o.entity_type, o.entity_id, o.operation_id,
 				       jsonb_build_object('waitingFor', r.waiting_entity_type || ' ' || r.waiting_entity_id)
 				FROM operation_result r JOIN operation_log o ON o.tenant_id = r.tenant_id AND o.operation_id = r.operation_id
 				WHERE r.status = 'deferred' AND r.updated_at < now() - make_interval(days => :days)
+				  AND NOT EXISTS (SELECT 1 FROM dead d WHERE d.entity_type = r.waiting_entity_type AND d.entity_id = r.waiting_entity_id)
 				ON CONFLICT (tenant_id, kind, scope_key) WHERE status = 'open' DO NOTHING
 				""").param("days", STUCK_DAYS).update();
 	}

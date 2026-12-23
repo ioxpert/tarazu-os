@@ -279,7 +279,8 @@ paths:
       description: |
         Every operation is stored in the immutable operation log, applied under its entity's conflict
         policy, and acknowledged in `results` (same order as the request). Per-operation problems never fail
-        the request: a permanently invalid operation is `rejected` (kept raw in the log), one whose parent entity
+        the request: a permanently invalid operation is `rejected` (kept raw in the log), as is one whose idempotency key
+        already belongs to another operation (`idempotency_key_reused`); one whose parent entity or document
         has not arrived is `deferred` and applied automatically when it does, a policy violation on a sale that
         already happened is applied and `flagged`. Replaying a batch is safe: known operations come back as
         `duplicate`. Whole-request failures (400, 403, 413, 422) store nothing. Bodies over 8 MiB are refused (413).
@@ -393,6 +394,36 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/OperationResult'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+  /v1/sync/rejections/{operationId}/dismiss:
+    post:
+      operationId: dismissRejectedOperation
+      summary: Leave a rejected operation out of the books for good (owner only)
+      description: |
+        What depends on it stays unapplied and is no longer reported. Safe to repeat. Written to the audit log.
+      tags: [sync]
+      parameters:
+        - { name: operationId, in: path, required: true, schema: { type: string, format: uuid } }
+        - $ref: '#/components/parameters/StaffId'
+        - $ref: '#/components/parameters/StaffPin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DismissRequest'
+      responses:
+        '204':
+          description: Dismissed (or already dismissed)
         '400':
           $ref: '#/components/responses/Problem'
         '401':
@@ -1343,7 +1374,7 @@ components:
         code:
           type: [string, 'null']
           description: |
-            rejected: invalid_payload, unknown_entity_type, unsupported_schema_version, immutable_document, append_only,
+            rejected: invalid_payload, idempotency_key_reused, unknown_entity_type, unsupported_schema_version, immutable_document, append_only,
             duplicate_invoice_number, integrity_violation, internal_error (server bug; kept raw for re-application). flagged: comma-separated flag kinds. deferred: missing_dependency.
         message: { type: [string, 'null'] }
     RejectionForRecovery:
@@ -1367,6 +1398,11 @@ components:
           type: [object, 'null']
           additionalProperties: true
           description: RFC 7386 merge patch over the original payload. Owner only.
+        reason: { type: string, minLength: 1, maxLength: 500 }
+    DismissRequest:
+      type: object
+      required: [reason]
+      properties:
         reason: { type: string, minLength: 1, maxLength: 500 }
     UploadResponse:
       type: object
@@ -1394,13 +1430,22 @@ components:
         lastOperationAt: { type: [string, 'null'], format: date-time }
     RejectedOperation:
       type: object
-      required: [operationId, entityType, entityId]
+      required: [operationId, entityType, entityId, opType, receivedAt]
+      description: Enough to say which entry it is. A value the entry lacks, or has in the wrong type, is null.
       properties:
         operationId: { type: string, format: uuid }
         entityType: { type: string }
         entityId: { type: string, format: uuid }
+        opType: { type: string }
         code: { type: [string, 'null'] }
         detail: { type: [string, 'null'] }
+        receivedAt: { type: string, format: date-time }
+        deviceCode: { type: [string, 'null'], description: Counter the entry came from }
+        series: { type: [string, 'null'] }
+        number: { type: [integer, 'null'], format: int64 }
+        amountPaise: { type: [integer, 'null'], format: int64 }
+        partyId: { type: [string, 'null'], description: Customer or supplier }
+        name: { type: [string, 'null'], description: Item or party name }
     ConflictFlag:
       type: object
       required: [id, kind, status, detail, createdAt]

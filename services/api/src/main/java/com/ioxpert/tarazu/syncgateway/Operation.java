@@ -22,4 +22,9 @@ public record Operation(UUID operationId, UUID tenantId, UUID storeId, UUID devi
 	public boolean isVoid() {
 		return "void".equals(opType);
 	}
+
+	Operation withIdempotencyKey(String key) {
+		return new Operation(operationId, tenantId, storeId, deviceId, actorUserId, localSeq, hlc, key, entityType, entityId,
+				opType, schemaVersion, payload, clockSkewed);
+	}
 }

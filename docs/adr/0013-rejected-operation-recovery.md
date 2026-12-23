@@ -22,6 +22,9 @@ separate, audited, human step.
 - The recovered document gets the number the owner chose; the printed receipt that the customer already holds still
   shows the old one. The reason field is where that mismatch is recorded.
 
-## Not done
-- The device's local `op_issue` row is not cleared automatically; it reconciles on the next status pull.
-- No web screen yet: the endpoints are the contract for it.
+## Dismissing (23 Dec 2026)
+- `POST /v1/sync/rejections/{operationId}/dismiss {reason}` (owner only) sets the status to `dismissed` and writes
+  `operation.dismissed` to the audit log. What depends on it stays `deferred` and no longer becomes a `stuck_operation` flag.
+- `reapply` also accepts a dismissed operation, so support can undo a wrong dismissal.
+- `GET /v1/sync/rejected` needs only the device token. It lists the whole store (a replaced phone's entries stay visible)
+  and says which entry it is without exposing the payload.

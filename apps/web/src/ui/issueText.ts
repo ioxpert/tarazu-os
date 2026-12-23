@@ -20,6 +20,6 @@ export function describeIssue(t: TFunction, issue: Issue): IssueText {
   return {
     title: !refused ? what : issue.opType === 'create' || issue.opType === null ? t('issues.notInBooks', { what }) : t('issues.changeNotSaved', { what }),
     why: kinds.map((k) => t(`issues.why.${k || 'unknown'}`, { defaultValue: t('issues.why.unknown') })).join(' '),
-    help: canRenumber(issue) ? t('issues.help.renumber') : refused ? t('issues.help.retry') : kinds.every((k) => QUIET_KINDS.includes(k)) ? t('issues.help.quiet') : t('issues.help.checked'),
+    help: issue.kind === 'already_reversed' ? t('issues.help.leaveOut') : canRenumber(issue) ? t('issues.help.renumber') : refused ? t('issues.help.retry') : kinds.every((k) => QUIET_KINDS.includes(k)) ? t('issues.help.quiet') : t('issues.help.checked'),
   }
 }

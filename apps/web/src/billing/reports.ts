@@ -157,7 +157,10 @@ export interface Position {
 }
 
 export async function position(db: StateReader): Promise<Position> {
-  const [k] = await db.getAll<{ owed: number | null }>('SELECT SUM(balance_paise) AS owed FROM khata_balance WHERE balance_paise > 0')
+  const [k] = await db.getAll<{ owed: number | null }>(
+    `SELECT SUM(b.balance_paise) AS owed FROM khata_balance b LEFT JOIN party p ON p.id = b.party_id
+     WHERE b.balance_paise > 0 AND (p.party_type IS NULL OR p.party_type <> 'supplier')`,
+  )
   const [s] = await db.getAll<{ n: number }>('SELECT COUNT(*) AS n FROM stock_balance WHERE qty_milli < 0')
   return { khataOutstandingPaise: Number(k?.owed ?? 0), oversoldItems: Number(s?.n ?? 0) }
 }

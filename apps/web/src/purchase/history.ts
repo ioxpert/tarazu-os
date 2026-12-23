@@ -9,16 +9,21 @@ export interface PurchaseRow {
   receiptDate: string
   totalPaise: number
   lineCount: number
+  /** Worth of what was sent back to the supplier. */
+  returnedPaise: number
 }
 
-/** Recent purchase receipts, newest first. */
-export async function listPurchases(db: StateReader, limit = 50): Promise<PurchaseRow[]> {
-  const rows = await db.getAll<{ id: string; series: string; number: number; supplier_ref: string | null; receipt_date: string; total_paise: number; lines: string | null; supplier: string | null }>(
+/** Purchase receipts, newest first; `query` is part of the supplier's name or bill number, or our own number. */
+export async function listPurchases(db: StateReader, { query = '', limit = 50 }: { query?: string; limit?: number } = {}): Promise<PurchaseRow[]> {
+  const rows = await db.getAll<{ id: string; series: string; number: number; supplier_ref: string | null; receipt_date: string; total_paise: number; lines: string | null; supplier: string | null; returned: number }>(
     `SELECT r.id AS id, r.series AS series, r.number AS number, r.supplier_ref AS supplier_ref, r.receipt_date AS receipt_date,
-            r.total_paise AS total_paise, r.lines AS lines, p.name AS supplier
+            r.total_paise AS total_paise, r.lines AS lines, p.name AS supplier,
+            (SELECT COALESCE(SUM(s.total_paise), 0) FROM purchase_return s WHERE s.receipt_id = r.id) AS returned
      FROM purchase_receipt r LEFT JOIN party p ON p.id = r.supplier_id
-     ORDER BY r.receipt_date DESC, r.created_at DESC, r.number DESC LIMIT ?`,
-    [limit],
+     WHERE ?1 = '' OR instr(lower(COALESCE(p.name, '')), ?1) > 0 OR instr(lower(COALESCE(r.supplier_ref, '')), ?1) > 0
+        OR CAST(r.number AS TEXT) = ?1 OR replace(lower(r.series), '-', '/') || '/' || r.number = replace(?1, '-', '/')
+     ORDER BY r.receipt_date DESC, r.created_at DESC, r.number DESC LIMIT ?2`,
+    [query.trim().toLowerCase(), limit],
   )
   return rows.map((r) => {
     let lineCount = 0
@@ -27,7 +32,7 @@ export async function listPurchases(db: StateReader, limit = 50): Promise<Purcha
     } catch {
       lineCount = 0
     }
-    return { id: r.id, label: documentLabel(r.series, Number(r.number)), supplierName: r.supplier, supplierRef: r.supplier_ref, receiptDate: r.receipt_date, totalPaise: Number(r.total_paise), lineCount }
+    return { id: r.id, label: documentLabel(r.series, Number(r.number)), supplierName: r.supplier, supplierRef: r.supplier_ref, receiptDate: r.receipt_date, totalPaise: Number(r.total_paise), lineCount, returnedPaise: Number(r.returned) }
   })
 }
 

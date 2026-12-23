@@ -492,7 +492,10 @@
       "khata": "Take it off what I owe",
       "cash": "Got cash back",
       "upi": "Got UPI back"
-    }
+    },
+    "searchBills": "Search supplier or bill number",
+    "noneFound": "No bill found.",
+    "more": "Show more"
   },
   "history": {
     "title": "Bill history",
@@ -892,7 +895,8 @@
       "renumber": "Give it a new number and it goes in your books.",
       "retry": "Try again. If it still does not work, you can leave it out.",
       "checked": "If it is right, tap Checked. If not, correct it first.",
-      "quiet": "This goes away by itself when it is put right."
+      "quiet": "This goes away by itself when it is put right.",
+      "leaveOut": "Someone already did this. Leave this one out."
     },
     "action": {
       "renumber": "Give it a new number",

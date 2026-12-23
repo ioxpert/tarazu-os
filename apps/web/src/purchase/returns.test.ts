@@ -7,7 +7,7 @@ import { removeLocalDocument } from '../sync/localDocument'
 import { OpLogWriter } from '../sync/oplog'
 import { makeSchemaDb } from '../sync/schemaDb'
 import { commitPurchase } from './commit'
-import { loadLastCosts } from './history'
+import { listPurchases, loadLastCosts } from './history'
 import { commitPurchaseReturn, loadPurchase, type PurchaseReturnInput } from './returns'
 import { createSupplier } from './supplier'
 
@@ -126,6 +126,15 @@ describe('commitPurchaseReturn', () => {
     expect([stock(P1), stock(P2), owed()]).toEqual([0, 0, 0])
     expect(first(h.sqlite, 'SELECT count(*) AS n FROM purchase_return')).toEqual({ n: 0 })
     expect(first(h.sqlite, 'SELECT count(*) AS n FROM payment')).toEqual({ n: 0 })
+  })
+
+  it('an old bill is found by supplier or number, and shows what went back', async () => {
+    const old = await buy({ supplierRef: 'INV-77' })
+    await back(old)
+    const market = await buy({ supplier: null, payments: [{ mode: 'cash', amountPaise: 96_833 }] })
+    expect((await listPurchases(h.db, { limit: 1 })).map((r) => r.id)).toEqual([market])
+    for (const query of ['agarwal', 'inv-77', 'A1P/26-27/1', '1']) expect((await listPurchases(h.db, { query, limit: 1 })).map((r) => [r.id, r.returnedPaise]), query).toEqual([[old, 16_000]])
+    expect(await listPurchases(h.db, { query: '50%' })).toEqual([])
   })
 
   it('numbers stay within 16 characters', () => {

@@ -39,6 +39,10 @@ describe('describeIssue', () => {
     expect(d.why).toBe('Another bill already has this number.')
   })
 
+  it('an entry cancelled twice is left out: trying again cannot help', () => {
+    expect(describeIssue(t, issue({ entityType: 'payment', kind: 'already_reversed' })).help).toBe('Someone already did this. Leave this one out.')
+  })
+
   it('a change that was refused is not called a missing entry', () => {
     expect(describeIssue(t, issue({ entityType: 'party', opType: 'update', name: 'Asha' })).title).toBe('Customer or supplier Asha: a change was not saved in your books')
   })

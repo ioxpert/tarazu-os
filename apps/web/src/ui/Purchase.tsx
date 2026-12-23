@@ -20,6 +20,9 @@ import { navigate, redirect, useRoute } from './router'
 import { CameraScanModal } from './scan'
 import { StatementList } from './Statement'
 
+/** Bills shown at a time. */
+const PAGE = 50
+
 const PAY_MODES = ['cash', 'upi', 'bank_transfer', 'cheque'] as const
 
 /** Stock came in with a supplier bill. One dominant action per step: add items, then Save. */
@@ -346,9 +349,15 @@ function PurchaseHistory() {
   const app = useApp()
   const route = useRoute()
   const [rows, setRows] = useState<PurchaseRow[]>([])
+  const [q, setQ] = useState('')
+  const [limit, setLimit] = useState(PAGE)
   useEffect(() => {
-    if (app.db) void listPurchases(app.db).then(setRows)
-  }, [app.db])
+    let live = true // an answer to an earlier search must not replace a later one
+    if (app.db) void listPurchases(app.db, { query: q, limit }).then((r) => live && setRows(r))
+    return () => {
+      live = false
+    }
+  }, [app.db, q, limit])
   const saved = route.query.get('saved')
   const owed = Number(route.query.get('owed') ?? 0)
   return (
@@ -361,7 +370,8 @@ function PurchaseHistory() {
             {owed > 0 && <div data-testid="purchase-owed">{t('purchase.owedToSupplier', { amount: formatRupees(owed, { paise: 'auto' }) })}</div>}
           </Banner>
         )}
-        {rows.length === 0 && <p className="muted">{t('purchase.none')}</p>}
+        <input className="input" type="search" placeholder={t('purchase.searchBills')} aria-label={t('purchase.searchBills')} value={q} onChange={(e) => setQ(e.target.value)} data-testid="purchase-search" />
+        {rows.length === 0 && <p className="muted">{t(q.trim() ? 'purchase.noneFound' : 'purchase.none')}</p>}
         <ul className="list" data-testid="purchase-list">
           {rows.map((r) => (
             <li key={r.id}>
@@ -369,12 +379,14 @@ function PurchaseHistory() {
                 <span className="row-main">
                   <span className="row-title">{r.supplierName ?? t('purchase.noSupplier')}</span>
                   <span className="muted">{r.receiptDate} · {r.label}{r.supplierRef ? ` · ${r.supplierRef}` : ''} · {t('bill.items', { count: r.lineCount })}</span>
+                  {r.returnedPaise > 0 && <span className="badge">{t('purchase.line.sentBack')} {formatRupees(r.returnedPaise, { paise: 'auto' })}</span>}
                 </span>
                 <strong className="num">{formatRupees(r.totalPaise, { paise: 'auto' })}</strong>
               </button>
             </li>
           ))}
         </ul>
+        {rows.length >= limit && <Button onClick={() => setLimit(limit + PAGE)} data-testid="purchase-more">{t('purchase.more')}</Button>}
       </div>
       <footer className="screen-footer">
         <Button variant="primary" icon="plus" className="btn-block" onClick={() => navigate('/stock/in')} data-testid="new-purchase">{t('stock.cameInAction')}</Button>

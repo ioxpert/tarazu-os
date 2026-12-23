@@ -78,6 +78,15 @@ describe('data export', () => {
     expect(files['payments.csv'].trim().split('\r\n')).toHaveLength(2)
     expect(b.counts.invoices).toBe(1)
   })
+  it('a return to a supplier names the purchase as the purchases sheet does', async () => {
+    const w = await world()
+    w.sqlite.exec(`INSERT INTO purchase_receipt (id, series, number, receipt_date, total_paise) VALUES ('r', 'A1P-26-27', 1, '2026-10-17', 500)`)
+    w.sqlite.exec(`INSERT INTO purchase_return (id, series, number, receipt_id, return_date, reason, total_paise) VALUES ('s', 'A1R-26-27', 1, 'r', '2026-10-18', 'damaged', 200)`)
+    const b = await csvBundle(w.db, ['purchases', 'purchase_returns'])
+    const files = Object.fromEntries(readZip(b.bytes).map((f) => [f.name, dec.decode(f.data)]))
+    expect(files['purchases.csv']).toContain('A1P/26-27/1,')
+    expect(files['purchase_returns.csv'].trim().split('\r\n')[1]).toBe('A1R/26-27/1,A1P/26-27/1,2026-10-18,,damaged,2.00')
+  })
   it('the Excel bundle opens as a workbook with a sheet per dataset', async () => {
     const w = await world()
     const x = await excelBundle(w.db, ['invoices', 'items'])

@@ -97,6 +97,31 @@ class ShiftIT extends ApiIT {
 		assertThat(openFlags(seed)).containsExactly("shift_expected_mismatch");
 	}
 
+	/** Cancelling yesterday's wrong entry moves no cash today; cancelling one from this shift does. */
+	@Test
+	void shiftCloseIgnoresAReversalOfCashFromAnEarlierShift() throws Exception {
+		Seed seed = seedTenant();
+		var d = new Ops(seed);
+		var other = new Ops(seed, addDevice(seed), null);
+		UUID shift = UUID.randomUUID();
+		var before = cash(d, "in", 5_000, "2026-10-16T12:00:00Z");
+		var elsewhere = cash(other, "in", 4_000, "2026-10-17T10:00:00Z");
+		var now = cash(d, "in", 7_000, "2026-10-17T10:00:00Z");
+		upload(seed, before, now);
+		upload(seed, elsewhere);
+		upload(seed, d.create("shift", shift, m("openingCashPaise", 10_000, "openedAt", "2026-10-17T09:00:00Z")),
+				reversal(d, before, 5_000), reversal(d, elsewhere, 4_000), reversal(d, now, 7_000),
+				d.create("shift_close", UUID.randomUUID(), m("shiftId", shift, "declaredCashPaise", 10_000,
+						"expectedCashPaise", 10_000, "closedAt", "2026-10-17T18:00:00Z")));
+		assertThat(closeRow(seed, shift).get("expected_cash_paise")).as("10000 + 7000 - 7000").isEqualTo(10_000L);
+		assertThat(openFlags(seed)).doesNotContain("cash_variance", "shift_expected_mismatch");
+	}
+
+	private static Map<String, Object> reversal(Ops d, Map<String, Object> original, long amount) {
+		return d.create("payment", UUID.randomUUID(), m("direction", "out", "mode", "cash", "amountPaise", amount,
+				"occurredAt", "2026-10-17T12:00:00Z", "reversesId", original.get("entityId")));
+	}
+
 	@Test
 	void aShiftClosesOnceAndTheSecondCloseIsRejectedButTheReplayIsIdempotent() throws Exception {
 		Seed seed = seedTenant();

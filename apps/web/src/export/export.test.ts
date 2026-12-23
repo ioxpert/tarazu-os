@@ -68,7 +68,7 @@ describe('data export', () => {
     const w = await world()
     const b = await csvBundle(w.db)
     const files = Object.fromEntries(readZip(b.bytes).map((f) => [f.name, dec.decode(f.data)]))
-    expect(Object.keys(files)).toEqual(['items.csv', 'parties.csv', 'invoices.csv', 'invoice_lines.csv', 'credit_notes.csv', 'payments.csv', 'khata_entries.csv', 'purchases.csv'])
+    expect(Object.keys(files)).toEqual(['items.csv', 'parties.csv', 'invoices.csv', 'invoice_lines.csv', 'credit_notes.csv', 'payments.csv', 'khata_entries.csv', 'purchases.csv', 'purchase_returns.csv'])
     const invoices = files['invoices.csv'].trim().split('\r\n')
     expect(invoices).toHaveLength(2)
     expect(invoices[1]).toContain(`,${(w.bill.totalPaise / 100).toFixed(2)},`)

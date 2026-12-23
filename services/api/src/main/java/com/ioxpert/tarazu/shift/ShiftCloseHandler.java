@@ -70,9 +70,12 @@ class ShiftCloseHandler implements EntityOperationHandler {
 						rs.getLong("opening_cash_paise"), rs.getTimestamp("opened_at").toInstant()))
 				.single();
 
+		// Cancelling a payment moves this drawer's cash only when the payment itself was counted in this shift.
 		long net = jdbc.sql("""
-				SELECT coalesce(sum(CASE direction WHEN 'in' THEN amount_paise ELSE -amount_paise END), 0) FROM payment
-				WHERE mode = 'cash' AND device_id = :device AND occurred_at >= :from AND occurred_at <= :to
+				SELECT coalesce(sum(CASE p.direction WHEN 'in' THEN p.amount_paise ELSE -p.amount_paise END), 0) FROM payment p
+				WHERE p.mode = 'cash' AND p.device_id = :device AND p.occurred_at >= :from AND p.occurred_at <= :to
+				  AND (p.reverses_id IS NULL OR EXISTS (SELECT 1 FROM payment o WHERE o.id = p.reverses_id
+				       AND o.device_id = :device AND o.occurred_at >= :from AND o.occurred_at <= :to))
 				""").param("device", shift.deviceId()).param("from", java.sql.Timestamp.from(shift.openedAt()))
 				.param("to", java.sql.Timestamp.from(closedAt)).query(Long.class).single();
 		long expected = shift.openingCashPaise() + net;

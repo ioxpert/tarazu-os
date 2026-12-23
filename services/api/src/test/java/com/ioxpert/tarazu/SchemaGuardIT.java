@@ -33,7 +33,7 @@ class SchemaGuardIT extends ApiIT {
 
 	/** Evidence tables: rows are never updated or deleted, by anyone. */
 	private static final Set<String> APPEND_ONLY = Set.of("operation_log", "audit_log", "entity_registry", "price_version",
-			"party_merge", "stock_movement", "invoice", "invoice_line", "credit_note", "purchase_receipt", "order_transition",
+			"party_merge", "stock_movement", "invoice", "invoice_line", "credit_note", "purchase_receipt", "purchase_return", "order_transition",
 			"payment", "khata_entry", "consent_event", "third_party_sharing_log", "tax_rule", "shift", "shift_close");
 
 	/** The tenant table is its own tenant: keyed by id. */
@@ -165,6 +165,7 @@ class SchemaGuardIT extends ApiIT {
 		UUID invoice = UUID.randomUUID();
 		UUID order = UUID.randomUUID();
 		UUID shift = UUID.randomUUID();
+		UUID receipt = UUID.randomUUID();
 		Map<String, Object> line = m("productId", product, "qtyMilli", 1000, "unitPricePaise", 100, "taxRateBp", 0, "taxPaise", 0, "lineTotalPaise", 100);
 		var res = upload(s, d.product(product, "P"), d.party(party, "A"), d.party(party2, "B"),
 				d.create("price_version", UUID.randomUUID(), m("productId", product, "priceType", "mrp", "amountPaise", 100, "effectiveFrom", "2026-01-01T00:00:00Z")),
@@ -177,7 +178,8 @@ class SchemaGuardIT extends ApiIT {
 				d.create("credit_note", UUID.randomUUID(), m("series", "CN", "number", 1, "invoiceId", invoice, "reason", "r", "totalPaise", 10)),
 				d.create("shift", shift, m("openingCashPaise", 500, "openedAt", "2026-10-17T09:00:00Z")),
 				d.create("shift_close", UUID.randomUUID(), m("shiftId", shift, "declaredCashPaise", 550, "expectedCashPaise", 550, "closedAt", "2026-10-17T18:00:00Z")),
-				d.create("purchase_receipt", UUID.randomUUID(), m("series", "P", "number", 1, "receiptDate", "2026-10-17", "totalPaise", 10)),
+				d.create("purchase_receipt", receipt, m("series", "P", "number", 1, "receiptDate", "2026-10-17", "totalPaise", 10)),
+				d.create("purchase_return", UUID.randomUUID(), m("series", "R", "number", 1, "receiptId", receipt, "returnDate", "2026-10-17", "reason", "r", "totalPaise", 10)),
 				d.create("order", order, m()), d.create("order_transition", UUID.randomUUID(), m("orderId", order, "toState", "confirmed")),
 				d.create("order_transition", UUID.randomUUID(), m("orderId", order, "toState", "delivered")),
 				d.create("product", UUID.randomUUID(), m("unit", "piece")),

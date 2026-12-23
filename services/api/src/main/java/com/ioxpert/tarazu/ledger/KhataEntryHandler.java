@@ -1,5 +1,6 @@
 package com.ioxpert.tarazu.ledger;
 
+import java.util.Map;
 import java.util.Set;
 
 import com.ioxpert.tarazu.identity.Permission;
@@ -15,6 +16,7 @@ import org.springframework.stereotype.Component;
 /**
  * Khata (credit book) entries are append-only events; the party's balance is a projection (khata_balance),
  * never an overwritten number. debit = the party owes more, credit = the party paid or was credited.
+ * A wrong entry is cancelled by an opposite one that names it (`reversesId`, ADR 0021).
  */
 @Component
 class KhataEntryHandler implements EntityOperationHandler {
@@ -25,11 +27,6 @@ class KhataEntryHandler implements EntityOperationHandler {
 
 	KhataEntryHandler(JdbcClient jdbc) {
 		this.jdbc = jdbc;
-	}
-
-	@Override
-	public boolean registersEntity() {
-		return false;
 	}
 
 	@Override
@@ -70,19 +67,25 @@ class KhataEntryHandler implements EntityOperationHandler {
 		}
 		ctx.require("party", party);
 		DocumentRefs.requireParent(ctx, p, DOCUMENTS);
+		var refused = Reversals.check(jdbc, ctx, op, "khata_entry", Map.of("party_id", party, "amount_paise", amount,
+				"direction", "debit".equals(direction) ? "credit" : "debit"));
+		if (refused != null) {
+			return refused;
+		}
 		jdbc.sql("""
 				INSERT INTO khata_entry (id, tenant_id, store_id, party_id, direction, amount_paise, ref_type, ref_id, note,
-				                         device_id, hlc, operation_id, occurred_at)
-				VALUES (:id, :tenant, :store, :party, :direction, :amount, :refType, :refId, :note, :device, :hlc, :op, :at)
+				                         reverses_id, device_id, hlc, operation_id, occurred_at)
+				VALUES (:id, :tenant, :store, :party, :direction, :amount, :refType, :refId, :note, :reverses, :device, :hlc, :op, :at)
 				ON CONFLICT (tenant_id, id) DO NOTHING
 				""").param("id", op.entityId()).param("tenant", op.tenantId()).param("store", op.storeId())
 				.param("party", party).param("direction", direction).param("amount", amount)
 				.param("refType", p.optText("refType").orElse(null)).param("refId", p.optUuid("refId").orElse(null))
-				.param("note", p.optText("note").orElse(null)).param("device", op.deviceId())
+				.param("note", p.optText("note").orElse(null)).param("reverses", p.optUuid("reversesId").orElse(null)).param("device", op.deviceId())
 				.param("hlc", op.hlc().raw()).param("op", op.operationId())
 				.param("at", java.sql.Timestamp.from(p.has("occurredAt") ? p.instant("occurredAt") : op.hlc().instant()))
 				.update();
 		evaluateCreditLimit(ctx, party);
+		Reversals.review(ctx, op, "khata_entry");
 		return HandlerResult.applied();
 	}
 

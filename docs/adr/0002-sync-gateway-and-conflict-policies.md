@@ -62,7 +62,8 @@ the arrival time and flagged `clock_skew`, so a dead-battery phone cannot pin fi
 | `party_merge` | recorded decision with provenance (snapshots of both parties, device, HLC, actor); first merge wins, a conflicting later one is stored `applied=false` and flagged |
 | `price_version` | effective-dated, append-only; `price_as_of()` picks the row in force (latest `effective_from`, then HLC) |
 | `stock_movement` | append-only signed deltas; `stock_balance` is a trigger-maintained projection, never last-writer-wins; negative stock allowed, `oversold` generated column plus one open `oversold` flag per (store, product) that closes itself when stock recovers |
-| `khata_entry`, `payment` | append-only events; `khata_balance` is a projection (sum of debits minus credits) |
+| `khata_entry`, `payment` | append-only events; `khata_balance` is a projection (sum of debits minus credits); correction = opposite entry with `reversesId` (ADR 0021), rejected unless it mirrors its original exactly and only once |
+| `purchase_return` | immutable goods-back document against one receipt (ADR 0021); a reused number is rejected, more than was received is flagged |
 | `invoice`, `purchase_receipt`, `credit_note` | immutable once finalised (device-scoped number series; `(series, number)` unique, a reused number is the one hard rejection); correction = credit note with mandatory reason |
 | `order` / `order_transition` | state machine; transitions are append-only; an illegal one from the current state is recorded `applied=false` and flagged `order_transition_conflict`, not auto-applied |
 

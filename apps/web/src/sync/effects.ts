@@ -39,6 +39,7 @@ export interface KhataEntryRow {
   refType: string | null
   refId: string | null
   note: string | null
+  reversesId?: string | null
   occurredAt: string
 }
 
@@ -51,9 +52,9 @@ export function khataEntryEffects(e: KhataEntryRow): LocalEffect[] {
   return [
     adjustKhataBalance(e.tenantId, e.partyId, delta),
     {
-      sql: `INSERT OR REPLACE INTO khata_entry (id, tenant_id, store_id, party_id, direction, amount_paise, ref_type, ref_id, note, occurred_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      params: [e.id, e.tenantId, e.storeId, e.partyId, e.direction, e.amountPaise, e.refType, e.refId, e.note, e.occurredAt],
+      sql: `INSERT OR REPLACE INTO khata_entry (id, tenant_id, store_id, party_id, direction, amount_paise, ref_type, ref_id, note, reverses_id, occurred_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      params: [e.id, e.tenantId, e.storeId, e.partyId, e.direction, e.amountPaise, e.refType, e.refId, e.note, e.reversesId ?? null, e.occurredAt],
     },
   ]
 }

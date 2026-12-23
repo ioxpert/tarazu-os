@@ -23,7 +23,8 @@ DO $$
 DECLARE
     t text;
     synced text[] := ARRAY['product', 'party', 'price_version', 'stock_balance', 'khata_balance', 'khata_entry', 'invoice',
-                           'invoice_line', 'credit_note', 'shift', 'shift_close', 'purchase_receipt', 'payment', 'sales_order', 'tax_rule'];
+                           'invoice_line', 'credit_note', 'shift', 'shift_close', 'purchase_receipt', 'purchase_return',
+                           'payment', 'sales_order', 'tax_rule'];
 BEGIN
     FOREACH t IN ARRAY synced LOOP
         EXECUTE format('GRANT SELECT ON %I TO powersync_repl', t);

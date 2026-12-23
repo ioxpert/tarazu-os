@@ -130,7 +130,7 @@ describe('renumberIssue', () => {
   })
 
   it('returns and purchases use their own series', async () => {
-    for (const [type, series] of [['credit_note', 'B2C-26-27'], ['purchase_receipt', 'B2P-26-27']]) {
+    for (const [type, series] of [['credit_note', 'B2C-26-27'], ['purchase_receipt', 'B2P-26-27'], ['purchase_return', 'B2R-26-27']]) {
       refused = [bill({ entityType: type, entityId: 'z' })]
       await pull()
       sent = []

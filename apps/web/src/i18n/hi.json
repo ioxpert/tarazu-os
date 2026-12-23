@@ -1,5 +1,8 @@
 {
-  "update": {"ready": "नया वर्शन तैयार है", "apply": "अपडेट करें"},
+  "update": {
+    "ready": "नया वर्शन तैयार है",
+    "apply": "अपडेट करें"
+  },
   "app": {
     "startFailed": "ऐप शुरू नहीं हो सका। आपकी बिक्री इस डिवाइस में सुरक्षित है। ऐप बंद करके फिर खोलें।"
   },
@@ -294,7 +297,8 @@
       "bill": "बिल {{label}}",
       "old": "पिछला बकाया",
       "paid": "भुगतान मिला",
-      "return": "वापसी"
+      "return": "वापसी",
+      "reversal": "एंट्री रद्द की"
     },
     "balanceAfter": "इसके बाद बकाया {{amount}}",
     "paymentSaved": "भुगतान सहेज लिया।",
@@ -309,7 +313,11 @@
     "consentHint": "पहले ग्राहक से पूछें। यह दर्ज होता है और कभी भी वापस लिया जा सकता है।",
     "consentSave": "उनकी हाँ दर्ज करें",
     "consentWithdraw": "ग्राहक अब याद दिलाना नहीं चाहते",
-    "reminderPreview": "याद दिलाने का संदेश"
+    "reminderPreview": "याद दिलाने का संदेश",
+    "cancelled": "रद्द",
+    "mistake": "यह ग़लती से हुआ",
+    "mistakeHint": "ग़लत लिख दिया? इसे रद्द कर सकते हैं। बकाया पहले जैसा हो जाएगा और दोनों लाइनें खाते में रहेंगी।",
+    "mistakeExplain": "एंट्री सिर्फ़ मालिक रद्द कर सकता है। कारण लिखें ताकि बाद में याद रहे।"
   },
   "shift": {
     "title": "कैश दराज़",
@@ -422,7 +430,10 @@
       "invalid_credit_limit": "उधार की सीमा जाँचें।",
       "supplier_needed": "जो रकम देनी है उसके लिए सप्लायर चुनें।",
       "nothing_received": "जो सामान आया वह जोड़ें।",
-      "invalid_count": "गिनी हुई मात्रा जाँचें।"
+      "invalid_count": "गिनी हुई मात्रा जाँचें।",
+      "cannot_cancel": "यह एंट्री यहाँ रद्द नहीं हो सकती।",
+      "already_cancelled": "यह एंट्री पहले ही रद्द है।",
+      "return_exceeds_received": "इस बिल में इतना माल नहीं बचा। मात्रा जाँचें।"
     }
   },
   "purchase": {
@@ -455,7 +466,7 @@
     "searchSupplier": "सप्लायर खोजें",
     "createSupplier": "\"{{name}}\" को नया सप्लायर जोड़ें",
     "youOwe": "आपको देना है {{amount}}",
-    "paidAhead": "अग्रिम दिया {{amount}}",
+    "paidAhead": "उन्हें आपको देना है {{amount}}",
     "history": "आए बिल",
     "saved": "{{label}} सहेजा। स्टॉक बढ़ गया।",
     "none": "अभी कोई बिल नहीं।",
@@ -468,7 +479,19 @@
     "paidAmount": "{{amount}} दिए",
     "line": {
       "bought": "ख़रीदा",
-      "paid": "आपने दिए"
+      "paid": "आपने दिए",
+      "sentBack": "वापस भेजा"
+    },
+    "returnItems": "सामान वापस करें",
+    "canReturn": "{{qty}} वापस हो सकता है",
+    "expired": "तारीख़ निकल गई",
+    "worth": "क़ीमत",
+    "returnSaved": "{{amount}} का माल वापस भेजा ({{label}})। स्टॉक घट गया।",
+    "settle": {
+      "how": "सप्लायर हिसाब कैसे करेगा",
+      "khata": "मेरे बकाये से घटाएँ",
+      "cash": "नकद वापस मिला",
+      "upi": "UPI से वापस मिला"
     }
   },
   "history": {
@@ -564,7 +587,10 @@
       "return": "वापसी",
       "collection": "ग्राहक ने चुकाया",
       "supplier_payment": "सप्लायर को चुकाया",
-      "purchase": "माल खरीदा"
+      "purchase": "माल खरीदा",
+      "purchase_return": "सप्लायर को वापस भेजा",
+      "collection_cancelled": "ग्राहक का भुगतान रद्द",
+      "supplier_payment_cancelled": "सप्लायर का भुगतान रद्द"
     },
     "stockSummary": "{{oversold}} शून्य से नीचे बिके · {{out}} खत्म · {{inStock}} स्टॉक में",
     "stockEmpty": "अभी कोई स्टॉक दर्ज नहीं है।",
@@ -811,6 +837,7 @@
       "shift": "कैश शिफ़्ट",
       "shift_close": "कैश गिनती",
       "data_export": "दुकान के डेटा की कॉपी",
+      "purchase_return": "सप्लायर को वापसी",
       "unknown": "एंट्री"
     },
     "why": {
@@ -855,6 +882,10 @@
       "tax_rate_mismatch": "GST की दर सरकारी दर से अलग है।",
       "total_mismatch": "इस बिल का जोड़ सही नहीं है।",
       "unknown_actor": "पता नहीं यह किसने किया।",
+      "already_reversed": "यह एंट्री पहले ही रद्द हो चुकी है।",
+      "reversal_mismatch": "यह उस एंट्री से मेल नहीं खाती जिसे रद्द करना था।",
+      "duplicate_purchase_return_number": "यह नंबर सप्लायर को भेजी किसी और वापसी का है।",
+      "purchase_return_exceeds_received": "उस बिल में जितना माल आया था उससे ज़्यादा वापस गया।",
       "unknown": "इस एंट्री में कुछ गड़बड़ हुई।"
     },
     "help": {

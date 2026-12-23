@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { goOffline, opTypes, queuedOps, readyHome, sql, typeKeypad, waitForOfflineReady } from './helpers'
+import { cacheOwnerPin, goOffline, opTypes, queuedOps, readyHome, sql, typeKeypad, waitForOfflineReady } from './helpers'
 
 async function addCustomer(page: import('@playwright/test').Page, name: string, phone = '', owes = '') {
   await page.goto('/#/khata/new')
@@ -42,6 +42,32 @@ test.describe('khata', () => {
     await page.goto('/#/khata')
     await expect(page.getByTestId('khata-total')).toHaveText('₹1,000')
     await expect(page.getByTestId('khata-row')).toContainText('Ramesh')
+  })
+
+  test('offline: a wrong payment is cancelled with the owner PIN, and both lines stay', async ({ page, context }) => {
+    await readyHome(page)
+    await cacheOwnerPin(page)
+    await waitForOfflineReady(page)
+    await goOffline(context)
+    await addCustomer(page, 'Ramesh', '', '1500')
+    await page.getByTestId('customer-paid').click()
+    await page.getByTestId('pay-confirm').click()
+    await expect(page.getByTestId('customer-balance')).toContainText('Clear')
+
+    const lines = page.getByTestId('statement-line')
+    await lines.first().getByRole('button').click()
+    await page.getByTestId('entry-mistake').click()
+    await page.locator('#appr-reason').fill('wrong customer')
+    await typeKeypad(page, '1234')
+    await page.getByTestId('approval-confirm').click()
+
+    await expect(page.getByTestId('customer-balance')).toContainText('₹1,500')
+    await expect(lines).toHaveCount(3)
+    await expect(lines.first()).toContainText('wrong customer')
+    await expect(lines.nth(1)).toContainText('Cancelled')
+    await expect(lines.nth(1).getByRole('button')).toHaveCount(0) // nothing left to cancel
+    const pays = (await queuedOps(page)).filter((o) => o.entity_type === 'payment').map((o) => o.payload)
+    expect(pays[1]).toMatchObject({ direction: 'out', amountPaise: 150_000, reversesId: expect.any(String), approval: { reason: 'wrong customer' } })
   })
 
   test('a credit sale appears on the statement and "customer paid" clears it', async ({ page }) => {

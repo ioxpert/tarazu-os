@@ -11,11 +11,14 @@ import { createSupplier, paySupplier } from '../purchase/supplier'
 import { useApp } from './app'
 import { Banner, Button, Header, Keypad, Screen } from './components'
 import { errorText, Modal, nowMs, useWedgeScanner } from './common'
+import { EditParty } from './EditParty'
 import { Icon } from './icons'
 import { PayDialog } from './Khata'
+import { PurchaseBillScreen } from './PurchaseBill'
 import { purchaseStore, usePurchase, type DraftLine, type PurchaseDraft } from './purchaseStore'
 import { navigate, redirect, useRoute } from './router'
 import { CameraScanModal } from './scan'
+import { StatementList } from './Statement'
 
 const PAY_MODES = ['cash', 'upi', 'bank_transfer', 'cheque'] as const
 
@@ -25,6 +28,7 @@ export default function PurchaseRoutes() {
   const sub = route.segments[1]
   if (sub === 'in') return <PurchaseScreen />
   if (sub === 'purchases') return <PurchaseHistory />
+  if (sub === 'purchase' && route.segments[2]) return <PurchaseBillScreen key={route.segments[2]} id={route.segments[2]} />
   if (sub === 'suppliers') return <SupplierList />
   if (sub === 'supplier' && route.segments[2]) return <SupplierScreen id={route.segments[2]} />
   return null
@@ -360,12 +364,14 @@ function PurchaseHistory() {
         {rows.length === 0 && <p className="muted">{t('purchase.none')}</p>}
         <ul className="list" data-testid="purchase-list">
           {rows.map((r) => (
-            <li key={r.id} className="row" data-testid="purchase-row">
-              <span className="row-main">
-                <span className="row-title">{r.supplierName ?? t('purchase.noSupplier')}</span>
-                <span className="muted">{r.receiptDate} · {r.label}{r.supplierRef ? ` · ${r.supplierRef}` : ''} · {t('bill.items', { count: r.lineCount })}</span>
-              </span>
-              <strong className="num">{formatRupees(r.totalPaise, { paise: 'auto' })}</strong>
+            <li key={r.id}>
+              <button type="button" className="row" style={{ width: '100%', textAlign: 'left' }} onClick={() => navigate(`/stock/purchase/${r.id}`)} data-testid="purchase-row">
+                <span className="row-main">
+                  <span className="row-title">{r.supplierName ?? t('purchase.noSupplier')}</span>
+                  <span className="muted">{r.receiptDate} · {r.label}{r.supplierRef ? ` · ${r.supplierRef}` : ''} · {t('bill.items', { count: r.lineCount })}</span>
+                </span>
+                <strong className="num">{formatRupees(r.totalPaise, { paise: 'auto' })}</strong>
+              </button>
             </li>
           ))}
         </ul>
@@ -431,6 +437,7 @@ function SupplierScreen({ id }: { id: string }) {
   const [st, setSt] = useState<Statement | null | undefined>(undefined)
   const [paying, setPaying] = useState(false)
   const [saved, setSaved] = useState(false)
+  const [editing, setEditing] = useState(false)
   const load = async () => {
     if (app.db) setSt(await loadStatement(app.db, id, Date.now(), 'supplier'))
   }
@@ -450,20 +457,14 @@ function SupplierScreen({ id }: { id: string }) {
           </strong>
         </Banner>
         {saved && <Banner kind="ok"><span data-testid="supplier-paid">{t('khata.paymentSaved')}</span></Banner>}
-        <Button variant="primary" onClick={() => setPaying(true)} data-testid="i-paid">{t('purchase.iPaid')}</Button>
+        <div className="tender-row">
+          <Button variant="primary" onClick={() => setPaying(true)} data-testid="i-paid">{t('purchase.iPaid')}</Button>
+          <Button onClick={() => setEditing(true)} data-testid="edit-supplier">{t('khata.edit')}</Button>
+        </div>
         <h2>{t('khata.statement')}</h2>
-        <ul className="list" data-testid="supplier-statement">
-          {[...st.lines].reverse().map((l) => (
-            <li key={l.id} className="row" data-testid="statement-line">
-              <span className="row-main">
-                <span className="row-title">{l.direction === 'credit' ? t('purchase.line.bought') : t('purchase.line.paid')}</span>
-                <span className="muted">{new Date(l.occurredAt).toLocaleDateString()}</span>
-              </span>
-              <span className="num"><strong>{formatRupees(l.amountPaise, { paise: 'auto' })}</strong></span>
-            </li>
-          ))}
-        </ul>
+        <StatementList lines={st.lines} kind="supplier" testId="supplier-statement" onChanged={load} />
       </div>
+      {editing && <EditParty party={st.customer} kind="supplier" onClose={() => setEditing(false)} onSaved={async () => { setEditing(false); await load() }} />}
       {paying && app.rt && (
         <PayDialog
           title={t('purchase.iPaid')}

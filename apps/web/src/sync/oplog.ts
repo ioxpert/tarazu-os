@@ -14,6 +14,7 @@ export interface PayloadByEntity {
   invoice: S['InvoicePayload']
   credit_note: S['CreditNotePayload']
   purchase_receipt: S['PurchaseReceiptPayload']
+  purchase_return: S['PurchaseReturnPayload']
   order: S['OrderPayload']
   order_transition: S['OrderTransitionPayload']
   payment: S['PaymentPayload']

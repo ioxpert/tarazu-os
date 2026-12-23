@@ -8,6 +8,7 @@ import java.util.Set;
 import java.util.UUID;
 
 import com.ioxpert.tarazu.identity.Permission;
+import com.ioxpert.tarazu.syncgateway.Approvals;
 import com.ioxpert.tarazu.syncgateway.EntityOperationHandler;
 import com.ioxpert.tarazu.syncgateway.HandlerResult;
 import com.ioxpert.tarazu.syncgateway.InvalidPayloadException;

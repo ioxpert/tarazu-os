@@ -122,7 +122,7 @@ export const DATASETS: readonly Dataset[] = [
   },
   {
     id: 'payments',
-    headers: ['When', 'Direction', 'Mode', 'Customer', 'Amount', 'Reference'],
+    headers: ['When', 'Direction', 'Mode', 'Customer', 'Amount', 'Reference', 'Cancels a wrong entry'],
     cols: [
       `occurred_at`,
       `direction`,
@@ -130,6 +130,7 @@ export const DATASETS: readonly Dataset[] = [
       `${NAME('party', 'party_id')}`,
       `amount_paise`,
       `reference`,
+      `CASE WHEN reverses_id IS NOT NULL THEN 'Yes' ELSE '' END`,
     ],
     from: `FROM payment ORDER BY occurred_at, id`,
     paise: [4],
@@ -161,6 +162,22 @@ export const DATASETS: readonly Dataset[] = [
     ],
     from: `FROM purchase_receipt r ORDER BY r.receipt_date, r.series, r.number`,
     paise: [4],
+    label: 0,
+  },
+  {
+    id: 'purchase_returns',
+    headers: ['Return', 'Date', 'Supplier', 'Against receipt', 'Reason', 'Total'],
+    cols: [
+      `s.series`,
+      `s.number`,
+      `s.return_date`,
+      `${NAME('party', 's.supplier_id')}`,
+      `r.series || '/' || r.number`,
+      `s.reason`,
+      `s.total_paise`,
+    ],
+    from: `FROM purchase_return s LEFT JOIN purchase_receipt r ON r.id = s.receipt_id ORDER BY s.return_date, s.series, s.number`,
+    paise: [5],
     label: 0,
   },
 ]

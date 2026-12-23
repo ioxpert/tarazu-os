@@ -198,7 +198,7 @@ export async function stockReport(db: StateReader): Promise<StockReport> {
   }
 }
 
-export type DayBookKind = 'sale' | 'return' | 'collection' | 'supplier_payment' | 'purchase'
+export type DayBookKind = 'sale' | 'return' | 'collection' | 'supplier_payment' | 'purchase' | 'purchase_return' | 'collection_cancelled' | 'supplier_payment_cancelled'
 
 export interface DayBookEntry {
   kind: DayBookKind
@@ -228,7 +228,7 @@ export interface DayBook {
 
 /**
  * Everything that happened, in time order. A bill's own tenders and a return's refunds are not listed again: they are
- * part of the sale and return rows, and only counted in moneyIn/moneyOut. Collections and supplier payments are the
+ * part of the sale and return rows (and what a supplier gave back, of the purchase return row), and only counted in moneyIn/moneyOut. Collections and supplier payments are the
  * payments that belong to no bill.
  */
 export async function dayBook(db: StateReader, r: DateRange): Promise<DayBook> {
@@ -243,15 +243,20 @@ export async function dayBook(db: StateReader, r: DateRange): Promise<DayBook> {
      FROM credit_note c LEFT JOIN party pa ON pa.id = c.party_id WHERE ${day('c.created_at')} BETWEEN ? AND ?`,
     range,
   )
-  const pays = await db.getAll<{ id: string; at: string; direction: string; mode: string; amt: number; billed: number; party: string | null }>(
+  const pays = await db.getAll<{ id: string; at: string; direction: string; mode: string; amt: number; billed: number; reverses: string | null; party: string | null }>(
     `SELECT p.id AS id, p.occurred_at AS at, p.direction AS direction, p.mode AS mode, p.amount_paise AS amt,
-            (p.invoice_id IS NOT NULL) AS billed, pa.name AS party
+            (p.invoice_id IS NOT NULL OR p.purchase_return_id IS NOT NULL) AS billed, p.reverses_id AS reverses, pa.name AS party
      FROM payment p LEFT JOIN party pa ON pa.id = p.party_id WHERE ${day('p.occurred_at')} BETWEEN ? AND ?`,
     range,
   )
   const buys = await db.getAll<{ id: string; at: string; total: number; party: string | null }>(
     `SELECT r.id AS id, r.created_at AS at, r.total_paise AS total, pa.name AS party
      FROM purchase_receipt r LEFT JOIN party pa ON pa.id = r.supplier_id WHERE ${day('r.created_at')} BETWEEN ? AND ?`,
+    range,
+  )
+  const sentBack = await db.getAll<{ id: string; at: string; total: number; party: string | null }>(
+    `SELECT r.id AS id, r.created_at AS at, r.total_paise AS total, pa.name AS party
+     FROM purchase_return r LEFT JOIN party pa ON pa.id = r.supplier_id WHERE ${day('r.created_at')} BETWEEN ? AND ?`,
     range,
   )
   const entries: DayBookEntry[] = []
@@ -266,6 +271,18 @@ export async function dayBook(db: StateReader, r: DateRange): Promise<DayBook> {
   }
   for (const p of pays) {
     const amt = Number(p.amt)
+    if (p.reverses) {
+      // it takes the wrong entry off its own side: money that never came in did not go out either
+      if (p.direction === 'out') {
+        book.moneyInPaise -= amt
+        book.collectionsPaise -= amt
+      } else {
+        book.moneyOutPaise -= amt
+        book.supplierPaidPaise -= amt
+      }
+      entries.push({ kind: p.direction === 'out' ? 'collection_cancelled' : 'supplier_payment_cancelled', id: p.id, at: p.at, partyName: p.party, amountPaise: amt, mode: p.mode })
+      continue
+    }
     if (p.direction === 'in') book.moneyInPaise += amt
     else book.moneyOutPaise += amt
     if (Number(p.billed) === 1) continue
@@ -280,6 +297,10 @@ export async function dayBook(db: StateReader, r: DateRange): Promise<DayBook> {
   for (const b of buys) {
     book.purchasesPaise += Number(b.total)
     entries.push({ kind: 'purchase', id: b.id, at: b.at, partyName: b.party, amountPaise: Number(b.total), mode: null })
+  }
+  for (const s of sentBack) {
+    book.purchasesPaise -= Number(s.total)
+    entries.push({ kind: 'purchase_return', id: s.id, at: s.at, partyName: s.party, amountPaise: Number(s.total), mode: null })
   }
   book.takingsPaise = book.salesPaise - book.returnsPaise + book.collectionsPaise
   entries.sort((a, b) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id))

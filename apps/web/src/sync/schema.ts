@@ -161,6 +161,7 @@ export const READ_MODEL_TABLES = {
     ref_type: column.text,
     ref_id: column.text,
     note: column.text,
+    reverses_id: column.text, // the entry this one cancels
     occurred_at: column.text,
   }),
   purchase_receipt: new Table({
@@ -177,6 +178,21 @@ export const READ_MODEL_TABLES = {
     hlc: column.text,
     created_at: column.text,
   }),
+  purchase_return: new Table({
+    tenant_id: column.text,
+    store_id: column.text,
+    device_id: column.text,
+    series: column.text,
+    number: column.integer,
+    receipt_id: column.text,
+    supplier_id: column.text,
+    return_date: column.text,
+    reason: column.text,
+    total_paise: column.integer,
+    lines: column.text, // JSON text
+    hlc: column.text,
+    created_at: column.text,
+  }),
   payment: new Table({
     tenant_id: column.text,
     store_id: column.text,
@@ -186,6 +202,8 @@ export const READ_MODEL_TABLES = {
     mode: column.text,
     amount_paise: column.integer,
     reference: column.text,
+    reverses_id: column.text, // the payment this one cancels
+    purchase_return_id: column.text, // money the supplier gave back
     occurred_at: column.text,
   }),
   sales_order: new Table({

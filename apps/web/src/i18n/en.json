@@ -1,5 +1,8 @@
 {
-  "update": {"ready": "A new version is ready", "apply": "Update"},
+  "update": {
+    "ready": "A new version is ready",
+    "apply": "Update"
+  },
   "app": {
     "startFailed": "The app could not start. Your sales are safe on this device. Close and reopen the app."
   },
@@ -294,7 +297,8 @@
       "bill": "Bill {{label}}",
       "old": "Earlier balance",
       "paid": "Paid",
-      "return": "Return"
+      "return": "Return",
+      "reversal": "Cancelled an entry"
     },
     "balanceAfter": "owes {{amount}} after",
     "paymentSaved": "Payment saved.",
@@ -309,7 +313,11 @@
     "consentHint": "Ask the customer first. This is saved and can be withdrawn any time.",
     "consentSave": "Save their yes",
     "consentWithdraw": "Customer does not want reminders any more",
-    "reminderPreview": "Reminder message"
+    "reminderPreview": "Reminder message",
+    "cancelled": "Cancelled",
+    "mistake": "This was a mistake",
+    "mistakeHint": "Entered wrongly? It can be cancelled. The balance goes back to what it was, and both lines stay in the khata.",
+    "mistakeExplain": "Only the owner can cancel an entry. Write why, so you remember later."
   },
   "shift": {
     "title": "Cash drawer",
@@ -422,7 +430,10 @@
       "invalid_credit_limit": "Check the credit limit.",
       "supplier_needed": "Choose the supplier for the amount you owe.",
       "nothing_received": "Add the items that came in.",
-      "invalid_count": "Check the counted quantity."
+      "invalid_count": "Check the counted quantity.",
+      "cannot_cancel": "This entry cannot be cancelled here.",
+      "already_cancelled": "This entry is already cancelled.",
+      "return_exceeds_received": "More than what is left of this bill. Check the quantity."
     }
   },
   "purchase": {
@@ -455,7 +466,7 @@
     "searchSupplier": "Search supplier",
     "createSupplier": "Add \"{{name}}\" as new supplier",
     "youOwe": "you owe {{amount}}",
-    "paidAhead": "paid ahead {{amount}}",
+    "paidAhead": "they owe you {{amount}}",
     "history": "Bills received",
     "saved": "Saved {{label}}. Stock is updated.",
     "none": "No bills yet.",
@@ -468,7 +479,19 @@
     "paidAmount": "Paid {{amount}}",
     "line": {
       "bought": "Bought",
-      "paid": "You paid"
+      "paid": "You paid",
+      "sentBack": "Sent back"
+    },
+    "returnItems": "Return items",
+    "canReturn": "can return {{qty}}",
+    "expired": "Expired",
+    "worth": "Worth",
+    "returnSaved": "Sent back {{amount}} of goods ({{label}}). Stock is updated.",
+    "settle": {
+      "how": "How the supplier settles it",
+      "khata": "Take it off what I owe",
+      "cash": "Got cash back",
+      "upi": "Got UPI back"
     }
   },
   "history": {
@@ -564,7 +587,10 @@
       "return": "Return",
       "collection": "Customer paid",
       "supplier_payment": "Paid supplier",
-      "purchase": "Stock bought"
+      "purchase": "Stock bought",
+      "purchase_return": "Sent back to supplier",
+      "collection_cancelled": "Customer payment cancelled",
+      "supplier_payment_cancelled": "Supplier payment cancelled"
     },
     "stockSummary": "{{oversold}} sold below zero · {{out}} out of stock · {{inStock}} in stock",
     "stockEmpty": "No stock recorded yet.",
@@ -811,6 +837,7 @@
       "shift": "Cash shift",
       "shift_close": "Cash count",
       "data_export": "Copy of the shop's data",
+      "purchase_return": "Return to supplier",
       "unknown": "Entry"
     },
     "why": {
@@ -855,6 +882,10 @@
       "tax_rate_mismatch": "The GST rate is different from the government rate.",
       "total_mismatch": "The total of this bill does not add up.",
       "unknown_actor": "We do not know who did this.",
+      "already_reversed": "This entry was already cancelled.",
+      "reversal_mismatch": "It does not match the entry it should cancel.",
+      "duplicate_purchase_return_number": "Another return to a supplier already has this number.",
+      "purchase_return_exceeds_received": "More went back to the supplier than came in on that bill.",
       "unknown": "Something went wrong with this entry."
     },
     "help": {

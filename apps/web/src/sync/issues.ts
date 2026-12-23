@@ -57,7 +57,7 @@ export async function countOpenIssues(db: Pick<LocalDb, 'getAll'>): Promise<numb
 }
 
 const LIST_LIMIT = 500
-const REMOVABLE = ['invoice', 'credit_note', 'purchase_receipt', 'payment', 'khata_entry']
+const REMOVABLE = ['invoice', 'credit_note', 'purchase_receipt', 'purchase_return', 'payment', 'khata_entry']
 
 /** Entries left out of the books, here or on another counter, leave this phone's totals. */
 async function removeDismissed(tx: SyncTx, dismissed: RejectedOperation[]): Promise<void> {
@@ -146,6 +146,7 @@ const LOCAL_ENTITY: Record<string, string> = {
   invoice: 'SELECT series, number, total_paise AS amount, party_id FROM invoice WHERE id = ?',
   credit_note: 'SELECT series, number, total_paise AS amount, party_id FROM credit_note WHERE id = ?',
   purchase_receipt: 'SELECT series, number, total_paise AS amount, supplier_id AS party_id FROM purchase_receipt WHERE id = ?',
+  purchase_return: 'SELECT series, number, total_paise AS amount, supplier_id AS party_id FROM purchase_return WHERE id = ?',
   payment: 'SELECT amount_paise AS amount, party_id FROM payment WHERE id = ?',
   khata_entry: 'SELECT amount_paise AS amount, party_id FROM khata_entry WHERE id = ?',
   product: 'SELECT name FROM product WHERE id = ?',

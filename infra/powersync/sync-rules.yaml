@@ -28,7 +28,8 @@ bucket_definitions:
       - SELECT party_id AS id, tenant_id, party_id, balance_paise, entry_count
         FROM khata_balance WHERE tenant_id = bucket.merchant_id
       # the statement lines behind the balance
-      - SELECT id, tenant_id, store_id, party_id, direction, amount_paise, ref_type, ref_id, note, occurred_at
+      - SELECT id, tenant_id, store_id, party_id, direction, amount_paise, ref_type, ref_id, note, reverses_id,
+               occurred_at
         FROM khata_entry WHERE tenant_id = bucket.merchant_id
       - SELECT id, tenant_id, store_id, device_id, series, number, doc_type, invoice_date, party_id, subtotal_paise,
                discount_paise, tax_paise, round_off_paise, total_paise, hlc, created_at
@@ -49,7 +50,11 @@ bucket_definitions:
       - SELECT id, tenant_id, store_id, device_id, series, number, supplier_id, supplier_ref, receipt_date, total_paise,
                lines::text AS lines, hlc, created_at
         FROM purchase_receipt WHERE tenant_id = bucket.merchant_id
-      - SELECT id, tenant_id, store_id, party_id, invoice_id, direction, mode, amount_paise, reference, occurred_at
+      - SELECT id, tenant_id, store_id, device_id, series, number, receipt_id, supplier_id, return_date, reason, total_paise,
+               lines::text AS lines, hlc, created_at
+        FROM purchase_return WHERE tenant_id = bucket.merchant_id
+      - SELECT id, tenant_id, store_id, party_id, invoice_id, direction, mode, amount_paise, reference, reverses_id,
+               purchase_return_id, occurred_at
         FROM payment WHERE tenant_id = bucket.merchant_id
       - SELECT id, tenant_id, store_id, party_id, state, updated_at
         FROM sales_order WHERE tenant_id = bucket.merchant_id

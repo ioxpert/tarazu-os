@@ -10,9 +10,10 @@ import { buildUpiUri } from '../billing/upi'
 import { formatRupees, parseRupeesToPaise } from '../lib/numfmt'
 import { useApp } from './app'
 import { billStore, useBill } from './billStore'
-import { Banner, Button, Header, Keypad, Screen } from './components'
+import { Banner, Button, Header, Kbd, Keypad, Screen } from './components'
 import { ApprovalModal, errorText, QrSvg, todayIst, type ApprovalResult, nowMs, perfStart } from './common'
 import { CustomerPicker } from './CustomerPicker'
+import { Shortcuts } from './keys'
 import { navigate } from './router'
 import { checkCreditLimit, loadCreditPosition, type CreditCheck } from '../khata/ledger'
 import { saveLastReceipt } from './receiptStore'
@@ -105,9 +106,12 @@ export default function TenderScreen() {
       setAmounts((a) => ({ ...a, [m]: String(cashDue / 100) }))
       setFresh(m)
     }
+    // nothing can be owed by nobody: ask straight away
+    if (m === 'credit' && !bill.customer && (explicit('credit') > 0 || cashDue > 0)) setPickCustomer(true)
   }
 
   const setAmount = (v: string) => {
+    setError(null)
     const prev = amounts[active]
     let next = v
     if (fresh === active) {
@@ -121,7 +125,9 @@ export default function TenderScreen() {
   const upiPaise = explicit('upi')
   const upiUri = vpa && upiPaise > 0 ? buildUpiUri({ vpa, name: app.profile.businessName || 'Shop', amountPaise: upiPaise }) : null
 
+  const canFinish = !busy && left === 0
   const finish = async (withApproval: ApprovalResult | null) => {
+    if (explicit('credit') > 0 && !bill.customer) return setPickCustomer(true)
     setBusy(true)
     setError(null)
     try {
@@ -170,6 +176,7 @@ export default function TenderScreen() {
 
   return (
     <Screen testId="tender-screen">
+      <Shortcuts map={{ F9: canFinish ? () => void finish(approval) : undefined, ...Object.fromEntries(MODES.map(({ mode }, i) => [`Alt+${i + 1}`, () => select(mode)])) }} />
       <Header title={t('tender.title')} />
       <div className="screen-body">
         <div className="row" style={{ justifyContent: 'space-between' }}>
@@ -179,9 +186,9 @@ export default function TenderScreen() {
         {priced.roundOffPaise !== 0 && <div className="muted num">{t('tender.roundOff', { amount: formatRupees(priced.roundOffPaise, { paise: 'always' }) })}</div>}
 
         <div className="tender-row" role="group" aria-label={t('tender.mode')}>
-          {MODES.map(({ mode, key }) => (
+          {MODES.map(({ mode, key }, i) => (
             <button type="button" key={mode} className="chip" style={{ flex: 1, minHeight: 64 }} aria-pressed={active === mode} onClick={() => select(mode)} data-testid={`mode-${mode}`}>
-              <div>{t(key)}</div>
+              <div>{t(key)} <Kbd k={`Alt+${i + 1}`} /></div>
               <div className="num" style={{ fontWeight: 400 }}>{modeSummary(mode)}</div>
             </button>
           ))}
@@ -198,6 +205,12 @@ export default function TenderScreen() {
             ))}
           </div>
         )}
+        {active === 'upi' && upiPaise > 0 && (vpa ? (
+          <div className="row" style={{ justifyContent: 'center', flexDirection: 'column' }}>
+            <QrSvg matrix={qrMatrix(upiUri!)} size={180} label={t('tender.upiQrLabel', { amount: formatRupees(upiPaise) })} />
+            <span className="muted">{t('tender.scanToPay', { amount: formatRupees(upiPaise) })}</span>
+          </div>
+        ) : <Banner kind="warning">{t('tender.noVpa')}</Banner>)}
         <Keypad value={amounts[active]} onChange={setAmount} decimal ariaLabel={t('tender.amount')} />
 
         {active === 'card' && (
@@ -207,13 +220,6 @@ export default function TenderScreen() {
             <span className="hint">{t('tender.cardRefHint')}</span>
           </div>
         )}
-        {active === 'upi' && upiPaise > 0 && (vpa ? (
-          <div className="row" style={{ justifyContent: 'center', flexDirection: 'column' }}>
-            <QrSvg matrix={qrMatrix(upiUri!)} size={180} label={t('tender.upiQrLabel', { amount: formatRupees(upiPaise) })} />
-            <span className="muted">{t('tender.scanToPay', { amount: formatRupees(upiPaise) })}</span>
-          </div>
-        ) : <Banner kind="warning">{t('tender.noVpa')}</Banner>)}
-
         {explicit('credit') > 0 && !bill.customer && (
           <Banner kind="warning">
             <div>{t('tender.creditNeedsCustomer')}</div>
@@ -234,11 +240,13 @@ export default function TenderScreen() {
         {left > 0 && <Banner kind="warning"><span data-testid="left-to-pay">{t('tender.left', { amount: formatRupees(left) })}</span></Banner>}
         {change > 0 && <Banner kind="info"><strong data-testid="change-due">{t('tender.change', { amount: formatRupees(change) })}</strong></Banner>}
         {needsDiscountApproval && <Banner kind="warning">{t('tender.needsOwnerPin', { percent: (discountEval.percentBp / 100).toFixed(1) })}</Banner>}
-        {error && <Banner kind="error">{error}</Banner>}
       </div>
+      {/* outside the scrolling part, so it is seen whatever is scrolled away */}
+      {error && <div className="screen-alert"><Banner kind="error">{error}</Banner></div>}
       <footer className="screen-footer">
-        <Button variant="primary" className="btn-block" disabled={busy || left > 0} onClick={() => void finish(approval)} data-testid="complete-sale">
+        <Button variant="primary" className="btn-block" disabled={!canFinish} onClick={() => void finish(approval)} data-testid="complete-sale">
           {amounts.upi === '' && amounts.card === '' && amounts.credit === '' ? t('tender.doneCash', { amount: formatRupees(cashTendered) }) : t('tender.done')}
+          <Kbd k="F9" />
         </Button>
       </footer>
       {pickCustomer && <CustomerPicker onClose={() => setPickCustomer(false)} onPicked={(c) => { billStore.setCustomer(c); setPickCustomer(false) }} />}

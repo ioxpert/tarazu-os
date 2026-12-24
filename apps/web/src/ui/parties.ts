@@ -1,3 +1,4 @@
+import { normalizeIndianMobile } from '../print/share'
 import type { OpLogWriter } from '../sync/oplog'
 import type { LocalDb } from '../sync/schemaDb'
 import { uuidv7 } from '../sync/uuid7'
@@ -9,9 +10,23 @@ export interface PartyRow {
   balancePaise: number
 }
 
+/** The 10 digits when the text is a mobile number and nothing else, else null. */
+export const mobileIn = (text: string): string | null => (/^[\d\s+()-]+$/.test(text) ? (normalizeIndianMobile(text)?.slice(-10) ?? null) : null)
+
+/** The number saved for the customer of a bill or a return, for sharing it. */
+export async function phoneForDocument(db: LocalDb, id: string): Promise<string | null> {
+  const [row] = await db.getAll<{ phone: string | null }>(
+    `SELECT p.phone AS phone FROM party p
+     WHERE p.id = COALESCE((SELECT party_id FROM invoice WHERE id = ?), (SELECT party_id FROM credit_note WHERE id = ?))`,
+    [id, id],
+  )
+  return row?.phone || null
+}
+
 /** Customers matching a name or phone fragment, with what they owe. Local only, instant offline. */
 export async function searchParties(db: LocalDb, query: string, limit = 20): Promise<PartyRow[]> {
-  const q = `%${query.trim().replace(/[%_]/g, '')}%`
+  // "+91 98765 43210" finds the customer saved as 9876543210
+  const q = `%${(mobileIn(query) ?? query.trim()).replace(/[%_]/g, '')}%`
   const rows = await db.getAll<{ id: string; name: string; phone: string | null; balance: number | null }>(
     `SELECT p.id AS id, p.name AS name, p.phone AS phone, k.balance_paise AS balance
      FROM party p LEFT JOIN khata_balance k ON k.party_id = p.id

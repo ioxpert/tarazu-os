@@ -159,6 +159,7 @@ describe('credit limit advice', () => {
     expect(JSON.parse(op.payload)).toEqual({ phone: '9876543211', creditLimitPaise: 200_000 })
     const [c] = await listCustomers(db, { query: 'Suresh', filter: 'all' })
     expect(c).toMatchObject({ phone: '9876543211', creditLimitPaise: 200_000 })
+    await expect(updateCustomer(writer, SURESH, { gstin: '27ABC' }, null)).rejects.toMatchObject({ code: 'invalid_gstin' })
     await expect(updateCustomer(writer, SURESH, { phone: '12345' }, null)).rejects.toMatchObject({ code: 'invalid_phone' })
     await expect(updateCustomer(writer, SURESH, { creditLimitPaise: -1 }, null)).rejects.toMatchObject({ code: 'invalid_credit_limit' })
   })

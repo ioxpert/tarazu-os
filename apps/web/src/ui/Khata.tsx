@@ -5,13 +5,13 @@ import { formatRupees, parseRupeesToPaise } from '../lib/numfmt'
 import { collectPayment, recordPreviousBalance, type CollectMode } from '../khata/collect'
 import { hasConsent, recordConsent } from '../khata/consent'
 import { listCustomers, loadStatement, type CustomerFilter, type CustomerRow, type CustomerSort, type Statement } from '../khata/ledger'
-import { updateCustomer } from '../khata/party'
+import { cleanGstin, updateCustomer } from '../khata/party'
 import { BillingError } from '../billing/errors'
 import { normalizeIndianMobile } from '../print/share'
 import { buildReminderText, buildThanksText } from '../khata/reminder'
 import { useApp } from './app'
 import { Banner, Button, Header, Keypad, Screen } from './components'
-import { errorText, Modal, nowMs } from './common'
+import { errorText, GstinField, Modal, nowMs } from './common'
 import { EditParty } from './EditParty'
 import { Icon } from './icons'
 import { createParty } from './parties'
@@ -94,6 +94,7 @@ function NewCustomer() {
   const app = useApp()
   const [name, setName] = useState('')
   const [phone, setPhone] = useState('')
+  const [gstin, setGstin] = useState('')
   const [owed, setOwed] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -103,13 +104,19 @@ function NewCustomer() {
     setError(null)
     // checked before anything is written: a customer must not be left half saved
     if (phone.trim() && !normalizeIndianMobile(phone)) return setError(errorText(t, new BillingError('invalid_phone')))
+    let gst: string | null
+    try {
+      gst = cleanGstin(gstin)
+    } catch (e) {
+      return setError(errorText(t, e))
+    }
     const paise = owed.trim() ? parseRupeesToPaise(owed) : 0
     if (paise === null) return setError(t('khata.badAmount'))
     setBusy(true)
     try {
       const rt = app.rt
       const p = await createParty(rt.writer, { tenantId: rt.config.tenantId, actorUserId: rt.config.actorUserId }, name, null)
-      if (phone.trim()) await updateCustomer(rt.writer, p.id, { phone }, rt.config.actorUserId ?? null)
+      if (phone.trim() || gst) await updateCustomer(rt.writer, p.id, { ...(phone.trim() ? { phone } : {}), ...(gst ? { gstin: gst } : {}) }, rt.config.actorUserId ?? null)
       if (paise) {
         await recordPreviousBalance(rt.writer, {
           requestId: crypto.randomUUID(), partyId: p.id, amountPaise: paise, note: t('khata.previousNote'),
@@ -136,6 +143,7 @@ function NewCustomer() {
           <label htmlFor="kn-phone">{t('khata.phoneOptional')}</label>
           <input id="kn-phone" className="input" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} data-testid="kn-phone" />
         </div>
+        <GstinField id="kn-gstin" value={gstin} onChange={setGstin} hint />
         <div className="field">
           <label htmlFor="kn-owed">{t('khata.alreadyOwes')}</label>
           <input id="kn-owed" className="input num" inputMode="decimal" value={owed} onChange={(e) => setOwed(e.target.value)} data-testid="kn-owed" />

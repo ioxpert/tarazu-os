@@ -24,20 +24,25 @@ interface Doc {
   nameKeys: string[]
   /** Every distinct key of every searchable field. */
   keys: string[]
+  /** Keys that come only from the category: "atta" on a besan filed under Atta & flour. They find an item, but rank it last. */
+  categoryKeys: ReadonlySet<string>
 }
 
 const Q_EXACT = 1
 const Q_PREFIX = 0.85
 const Q_FUZZY = 0.6
+/** Low enough that no boost (popular, pinned) lifts a category match over an item with the word in its name. */
+const CATEGORY_WEIGHT = 0.3
 const MAX_DEL_LEN = 14
 
-function itemKeys(item: CatalogueItem): { keys: string[]; nameKeys: string[] } {
+function itemKeys(item: CatalogueItem): { keys: string[]; nameKeys: string[]; categoryKeys: ReadonlySet<string> } {
   const nameKeys = phoneticTokens(item.name)
   const set = new Set<string>(nameKeys)
-  for (const text of [item.localName, item.brand, item.category, item.sku, item.barcode]) {
+  for (const text of [item.localName, item.brand, item.sku, item.barcode]) {
     if (text) for (const k of phoneticTokens(text)) set.add(k)
   }
-  return { keys: [...set], nameKeys }
+  const categoryKeys = new Set((item.category ? phoneticTokens(item.category) : []).filter((k) => !set.has(k)))
+  return { keys: [...set, ...categoryKeys], nameKeys, categoryKeys }
 }
 
 function deletions(key: string): string[] {
@@ -121,15 +126,16 @@ export class CatalogueIndex {
 
   upsert(item: CatalogueItem): void {
     const prev = this.docs.get(item.id)
-    const { keys, nameKeys } = itemKeys(item)
+    const { keys, nameKeys, categoryKeys } = itemKeys(item)
     if (prev && prev.keys.length === keys.length && prev.keys.every((k, i) => k === keys[i]) && prev.item.barcode === item.barcode && prev.item.sku === item.sku) {
       prev.item = item // stock / price / pin changes: the keys did not move
       prev.nameKeys = nameKeys
+      prev.categoryKeys = categoryKeys
       return
     }
     const seq = prev ? prev.seq : this.seq++
     if (prev) this.remove(item.id)
-    this.docs.set(item.id, { item, seq, nameKeys, keys })
+    this.docs.set(item.id, { item, seq, nameKeys, keys, categoryKeys })
     for (const k of keys) this.addPosting(k, item.id)
     this.addAux(this.barcodes, item.barcode ? barcodeKey(item.barcode) : null, item.id)
     this.addAux(this.skus, item.sku ? item.sku.trim().toLowerCase() : null, item.id)
@@ -243,7 +249,8 @@ export class CatalogueIndex {
     let s = avgQuality * 10
     const nk = d.nameKeys
     if (tokens.length <= nk.length && tokens.every((t, i) => nk[i].startsWith(t))) {
-      s += 3 // the query is the start of the name
+      // the query is the start of the name; half a word ("dal" in Dalda) must not beat the whole word in another name
+      s += tokens.every((t, i) => nk[i] === t) ? 3 : 1
       if (tokens.length === nk.length && tokens.every((t, i) => nk[i] === t)) s += 2
     }
     if (d.item.pinned) s += 2
@@ -266,16 +273,18 @@ export class CatalogueIndex {
 
   private matchToken(t: string, isLast: boolean): Map<string, number> {
     const res = new Map<string, number>()
-    const add = (ids: Set<string>, quality: number) => {
-      for (const id of ids) if ((res.get(id) ?? 0) < quality) res.set(id, quality)
+    const add = (key: string, quality: number) => {
+      for (const id of this.postings.get(key) ?? []) {
+        const q = this.docs.get(id)!.categoryKeys.has(key) ? quality * CATEGORY_WEIGHT : quality
+        if ((res.get(id) ?? 0) < q) res.set(id, q)
+      }
     }
-    const exact = this.postings.get(t)
-    if (exact) add(exact, Q_EXACT)
+    add(t, Q_EXACT)
     const numeric = /^\d+$/.test(t)
     if (!numeric || isLast) {
       const keys = this.sortedKeys()
       for (let i = lowerBound(keys, t); i < keys.length && keys[i].startsWith(t); i++) {
-        if (keys[i] !== t) add(this.postings.get(keys[i])!, Q_PREFIX)
+        if (keys[i] !== t) add(keys[i], Q_PREFIX)
       }
     }
     if (res.size === 0 && !numeric && t.length >= 4) {
@@ -284,7 +293,7 @@ export class CatalogueIndex {
         const ks = this.delIndex.get(v)
         if (ks) for (const k of ks) cand.add(k)
       }
-      for (const k of cand) if (withinOneEdit(t, k)) add(this.postings.get(k)!, Q_FUZZY)
+      for (const k of cand) if (withinOneEdit(t, k)) add(k, Q_FUZZY)
     }
     return res
   }

@@ -45,6 +45,13 @@ describe('EditParty', () => {
     expect(updateCustomer).not.toHaveBeenCalled()
   })
 
+  it('a GSTIN can be added to either', async () => {
+    show('supplier')
+    type('ec-gstin', '27aapfu0939f1zv')
+    save()
+    await waitFor(() => expect(updateCustomer).toHaveBeenCalledWith('w', 'p1', { gstin: '27AAPFU0939F1ZV' }, null))
+  })
+
   it('a name is needed', () => {
     show('supplier')
     type('ec-name', '  ')

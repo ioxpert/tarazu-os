@@ -6,6 +6,7 @@ export interface CustomerRow {
   id: string
   name: string
   phone: string | null
+  gstin: string | null
   creditLimitPaise: number | null
   /** + the customer owes you, - you hold their advance. */
   balancePaise: number
@@ -21,6 +22,7 @@ interface PartyRaw {
   id: string
   name: string
   phone: string | null
+  gstin: string | null
   credit_limit_paise: number | null
   balance: number | null
   last_at: string | null
@@ -49,7 +51,7 @@ export async function listCustomers(
   const filter = opts.filter ?? 'owing'
   const like = `%${(opts.query ?? '').trim().replace(/[%_]/g, '')}%`
   const parties = await db.getAll<PartyRaw>(
-    `SELECT p.id AS id, p.name AS name, p.phone AS phone, p.credit_limit_paise AS credit_limit_paise,
+    `SELECT p.id AS id, p.name AS name, p.phone AS phone, p.gstin AS gstin, p.credit_limit_paise AS credit_limit_paise,
             k.balance_paise AS balance, (SELECT max(e.occurred_at) FROM khata_entry e WHERE e.party_id = p.id) AS last_at
      FROM party p LEFT JOIN khata_balance k ON k.party_id = p.id
      WHERE (p.active IS NULL OR p.active = 1) AND (p.merged_into IS NULL OR p.merged_into = '')
@@ -74,6 +76,7 @@ export async function listCustomers(
     id: p.id,
     name: p.name,
     phone: p.phone,
+    gstin: p.gstin,
     creditLimitPaise: p.credit_limit_paise === null ? null : Number(p.credit_limit_paise),
     balancePaise: Number(p.balance ?? 0),
     lastActivityAt: p.last_at,

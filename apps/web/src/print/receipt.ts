@@ -1,3 +1,4 @@
+import { stateOfGstin } from '../gst/states'
 import type { ReceiptData, ReceiptLine } from '../billing/types'
 import { clip, formatQty, formatRate, formatRupees, padCenter, padLeft, padRight, textWidth, wrapText } from './format'
 import { label, labelIn, labelLines, type LabelKey, type ReceiptLang } from './labels'
@@ -183,6 +184,7 @@ export function buildReceiptLayout(data: ReceiptData, opts: ReceiptOptions): Rec
   blocks.push(...kv('kv', L('date'), formatIst(data.issuedAtIso), cols))
   if (isNote && data.againstLabel) blocks.push(...kv('kv', L('against'), data.againstLabel, cols))
   if (data.customerName) blocks.push(...kv('kv', L('customer'), data.customerName, cols))
+  if (data.customerGstin) blocks.push(...kv('kv', L('gstin'), data.customerGstin, cols))
   if (data.cashierName) blocks.push(...kv('kv', L('cashier'), data.cashierName, cols))
   rule()
 
@@ -204,10 +206,14 @@ export function buildReceiptLayout(data: ReceiptData, opts: ReceiptOptions): Rec
   // totals
   const cgst = data.taxBreakup.reduce((s, r) => s + r.cgstPaise, 0)
   const sgst = data.taxBreakup.reduce((s, r) => s + r.sgstPaise, 0)
+  // the same rule as the GST summary: a customer registered in another state is charged IGST
+  const [shopState, customerState] = [stateOfGstin(data.business.gstin), stateOfGstin(data.customerGstin)]
+  const interState = shopState !== null && customerState !== null && shopState !== customerState
   const cess = data.taxBreakup.reduce((s, r) => s + (r.cessPaise ?? 0), 0)
   if (isTaxInvoice) {
     blocks.push(...kv('totals', L('subtotal'), money(data.subtotalPaise), cols))
-    if (cgst + sgst > 0) {
+    if (interState && cgst + sgst > 0) blocks.push(...kv('totals', L('igst'), money(cgst + sgst), cols))
+    else if (cgst + sgst > 0) {
       blocks.push(...kv('totals', L('cgst'), money(cgst), cols))
       blocks.push(...kv('totals', L('sgst'), money(sgst), cols))
     }
@@ -225,24 +231,26 @@ export function buildReceiptLayout(data: ReceiptData, opts: ReceiptOptions): Rec
   if (isTaxInvoice && data.taxBreakup.length > 0 && data.taxPaise > 0) {
     if (opts.widthMm === 80) {
       // a cess column only when some line carries cess, so ordinary GST receipts keep their layout
-      const w = cess > 0 ? [7, 12, 9, 9, 11] : [7, 14, 13, 14]
+      const [rateW, taxableW, halfW, half2W, cessW] = cess > 0 ? [7, 12, 9, 9, 11] : [7, 14, 13, 14, 0]
+      const gstCells = (c: string, s: string, i: string): Cell[] =>
+        interState
+          ? [{ text: i, width: halfW + half2W, align: 'right' }]
+          : [{ text: c, width: halfW, align: 'right' }, { text: s, width: half2W, align: 'right' }]
       blocks.push(
         row('taxhead', [
-          { text: colHead('gst', lang) + '%', width: w[0], align: 'left' },
-          { text: colHead('taxable', lang), width: w[1], align: 'right' },
-          { text: colHead('cgst', lang), width: w[2], align: 'right' },
-          { text: colHead('sgst', lang), width: w[3], align: 'right' },
-          ...(cess > 0 ? [{ text: colHead('cess', lang), width: w[4], align: 'right' as const }] : []),
+          { text: colHead('gst', lang) + '%', width: rateW, align: 'left' },
+          { text: colHead('taxable', lang), width: taxableW, align: 'right' },
+          ...gstCells(colHead('cgst', lang), colHead('sgst', lang), colHead('igst', lang)),
+          ...(cess > 0 ? [{ text: colHead('cess', lang), width: cessW, align: 'right' as const }] : []),
         ], true),
       )
       for (const r of data.taxBreakup) {
         blocks.push(
           row('tax', [
-            { text: `${formatRate(r.rateBp)}%`, width: w[0], align: 'left' },
-            { text: money(r.taxablePaise), width: w[1], align: 'right' },
-            { text: money(r.cgstPaise), width: w[2], align: 'right' },
-            { text: money(r.sgstPaise), width: w[3], align: 'right' },
-            ...(cess > 0 ? [{ text: money(r.cessPaise ?? 0), width: w[4], align: 'right' as const }] : []),
+            { text: `${formatRate(r.rateBp)}%`, width: rateW, align: 'left' },
+            { text: money(r.taxablePaise), width: taxableW, align: 'right' },
+            ...gstCells(money(r.cgstPaise), money(r.sgstPaise), money(r.cgstPaise + r.sgstPaise)),
+            ...(cess > 0 ? [{ text: money(r.cessPaise ?? 0), width: cessW, align: 'right' as const }] : []),
           ]),
         )
       }

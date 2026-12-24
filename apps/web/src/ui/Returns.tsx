@@ -86,9 +86,10 @@ export default function ReturnsScreen() {
     setError(null)
     try {
       const rt = app.rt
-      const [party] = invoice.partyId ? await app.db.getAll<{ name: string }>('SELECT name FROM party WHERE id = ?', [invoice.partyId]) : []
+      const [party] = invoice.partyId ? await app.db.getAll<{ name: string; gstin: string | null }>('SELECT name, gstin FROM party WHERE id = ?', [invoice.partyId]) : []
       const res = await commitReturn(rt.writer, app.db, {
         partyName: party?.name ?? null,
+        partyGstin: party?.gstin ?? null,
         requestId: crypto.randomUUID(),
         invoiceId: invoice.id,
         selections,

@@ -13,16 +13,25 @@ import { hasUnit, toBaseMilli, unitPriceFor, unitsOf, fromBaseMilli, formatQtyMi
 import type { CatalogueItem, Unit } from '../catalogue/types'
 import { useApp } from './app'
 import { billStore, useBill } from './billStore'
-import { Banner, Button, Header, Keypad, Screen } from './components'
+import { Banner, Button, Header, Kbd, Keypad, Screen } from './components'
 import { AboveMrp, Modal, todayIst, useWedgeScanner } from './common'
 import { CustomerPicker } from './CustomerPicker'
 import { Icon } from './icons'
+import { useShortcuts } from './keys'
 import { navigate, redirect, useRoute } from './router'
 import { CameraScanModal } from './scan'
 
 function useDisplayName() {
   const { i18n } = useTranslation()
   return (x: { name: string; localName: string | null }) => (i18n.language === 'hi' && x.localName ? x.localName : x.name)
+}
+
+/** "3*parle" or "1.5*sugar": how many, then what. No star means one. `qtyMilli` is null when the number makes no sense. */
+export function splitQuantity(text: string): { qtyMilli: number | null; typed: boolean; rest: string } {
+  const m = /^\s*(\d+(?:\.\d{1,3})?)\s*[*×]\s*(.*)$/.exec(text)
+  if (!m) return { qtyMilli: 1000, typed: false, rest: text }
+  const milli = Math.round(Number(m[1]) * 1000)
+  return { qtyMilli: milli > 0 && milli <= 9_999_000 ? milli : null, typed: true, rest: m[2] }
 }
 
 export default function BillScreen() {
@@ -37,7 +46,10 @@ export default function BillScreen() {
   const [showHeld, setShowHeld] = useState(false)
   const [held, setHeld] = useState<HeldBill[]>([])
   const [scanning, setScanning] = useState(false)
-  const [needPrice, setNeedPrice] = useState<CatalogueItem | null>(null)
+  const [needPrice, setNeedPrice] = useState<{ item: CatalogueItem; qtyMilli: number } | null>(null)
+  /** Which result Enter adds; the arrow keys move it. */
+  const [cursor, setCursor] = useState<number | null>(null)
+  const [wholeOnly, setWholeOnly] = useState<string | null>(null)
   const [looseItem, setLooseItem] = useState<CatalogueItem | null>(null)
   const [unknownCode, setUnknownCode] = useState<string | null>(null)
   const [discountOpen, setDiscountOpen] = useState(false)
@@ -68,20 +80,36 @@ export default function BillScreen() {
       if (item.loose && qtyMilli === 1000 && !unit) return setLooseItem(item)
       const rate = bill.customer && app.db ? await loadCustomerRate(app.db, item.id, bill.customer.id, new Date()) : null
       const line = cartLineFromItem(item, { qtyMilli, unit: item.uom.base, customerRatePaise: rate, rules: app.rules, gstMode: app.profile.gstMode, onDate })
-      if (!line) return setNeedPrice(item)
+      if (!line) return setNeedPrice({ item, qtyMilli })
       setUnknownCode(null)
       billStore.addLine(line, !item.loose)
     },
     [app.db, app.profile.gstMode, app.rules, bill.customer, onDate],
   )
 
+  /** Adds the item in the quantity typed before the star, if there was one. False when that quantity cannot be sold. */
+  const addTyped = useCallback(
+    (item: CatalogueItem, text: string): boolean => {
+      const { qtyMilli, typed } = splitQuantity(text)
+      const sellable = qtyMilli !== null && (item.loose || qtyMilli % 1000 === 0)
+      setWholeOnly(sellable ? null : item.name)
+      if (sellable) void addItem(item, qtyMilli, typed ? item.uom.base : undefined)
+      return sellable
+    },
+    [addItem],
+  )
+
   const onScan = useCallback(
     (code: string) => {
+      // "3*" typed, then the scanner: three of it
+      const typed = searchRef.current?.value ?? ''
+      const prefix = splitQuantity(typed)
       const hits = app.index.byBarcode(code)
-      if (hits.length > 0) void addItem(hits[0])
-      else setUnknownCode(code)
+      if (hits.length === 0) return setUnknownCode(code)
+      const waiting = prefix.typed && prefix.rest === ''
+      if (addTyped(hits[0], waiting ? typed : '') && waiting) setQuery('')
     },
-    [app.index, addItem],
+    [app.index, addTyped],
   )
   useWedgeScanner(onScan)
 
@@ -106,28 +134,48 @@ export default function BillScreen() {
     return [...pinned, ...top]
   }, [app.items, app.popularity])
 
+  const wanted = splitQuantity(query).rest.trim()
   const results = useMemo<CatalogueItem[]>(() => {
-    if (query.trim()) return app.index.search(query, { limit: 24, categoryId: category })
+    if (wanted) return app.index.search(wanted, { limit: 24, categoryId: category })
     if (category) return app.items.filter((i) => i.active && i.category === category).slice(0, 60)
     return popular
-  }, [query, category, app.index, app.items, popular])
+  }, [wanted, category, app.index, app.items, popular])
+
+  const search = (text: string) => {
+    setQuery(text)
+    setCursor(null)
+    setWholeOnly(null)
+  }
+
+  const moveCursor = (by: 1 | -1) => {
+    if (results.length === 0) return
+    const next = Math.min(results.length - 1, Math.max(0, cursor === null ? (wanted && by === 1 ? 1 : 0) : cursor + by))
+    setCursor(next)
+    document.getElementById(`result-${next}`)?.scrollIntoView({ block: 'nearest' })
+  }
 
   /** Add the tapped item and get ready for the next one: clear the search, and refocus it where there is no on-screen keyboard to pop up. */
   const choose = (item: CatalogueItem) => {
-    void addItem(item)
-    setQuery('')
+    if (!addTyped(item, query)) return
+    search('')
     if (window.matchMedia('(pointer: fine)').matches) searchRef.current?.focus()
   }
 
-  /** Enter adds a typed barcode, else the top search result. */
+  /** Enter adds a typed barcode, else the marked result, which is the top one until the arrows move it. */
   const onSearchEnter = () => {
-    const q = query.trim()
-    if (!q) return
-    if (/^\d{6,14}$/.test(q)) {
-      onScan(q)
-      setQuery('')
-    } else if (results[0]) choose(results[0])
+    if (cursor === null && /^\d{6,14}$/.test(wanted)) {
+      const [hit] = app.index.byBarcode(wanted)
+      if (hit) return choose(hit)
+      setUnknownCode(wanted)
+      search('')
+      return
+    }
+    const marked = results[markedAt ?? -1]
+    if (marked) choose(marked)
   }
+
+  // what Enter would add: shown only once something is typed or an arrow is pressed
+  const markedAt = cursor ?? (wanted ? 0 : null)
 
   const categories = useMemo(() => listCategories(app.items, CATEGORY_TILES).filter((c) => c.count > 0), [app.items])
   const { i18n } = useTranslation()
@@ -154,6 +202,16 @@ export default function BillScreen() {
     await refreshHeld()
   }
 
+  useShortcuts({
+    F2: () => {
+      searchRef.current?.focus()
+      searchRef.current?.select()
+    },
+    F4: () => setPickCustomer(true),
+    F8: bill.lines.length > 0 ? () => void hold() : undefined,
+    F9: priced ? () => navigate('/tender') : undefined,
+  })
+
   const editingLine = bill.lines.find((l) => l.lineId === editing) ?? null
 
   return (
@@ -165,7 +223,7 @@ export default function BillScreen() {
         actions={
           <>
             <Button variant="ghost" icon="hold" onClick={() => void hold()} disabled={bill.lines.length === 0} data-testid="hold-bill" aria-label={t('bill.hold')}>
-              <span className="topbar-label">{t('bill.hold')}</span>
+              <span className="topbar-label">{t('bill.hold')} <Kbd k="F8" /></span>
             </Button>
             {held.length > 0 && (
               <Button variant="ghost" onClick={() => setShowHeld(true)} data-testid="held-bills">
@@ -188,11 +246,14 @@ export default function BillScreen() {
               placeholder={t('bill.searchPlaceholder')}
               aria-label={t('bill.searchPlaceholder')}
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={(e) => search(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') {
                   e.preventDefault()
-                  onSearchEnter()
+                  if (!e.repeat) onSearchEnter()
+                } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                  e.preventDefault()
+                  moveCursor(e.key === 'ArrowDown' ? 1 : -1)
                 }
               }}
               ref={searchRef}
@@ -201,6 +262,8 @@ export default function BillScreen() {
             />
             <Button variant="ghost" icon="scan" onClick={() => setScanning(true)} aria-label={t('bill.scan')} data-testid="open-camera" />
           </div>
+          {wholeOnly && <Banner kind="warning"><span data-testid="whole-only">{t('bill.wholeOnly', { name: wholeOnly })}</span></Banner>}
+          <span className="kbd" style={{ alignSelf: 'flex-start' }}>{t('bill.keysHint')}</span>
           {unknownCode && (
             <Banner kind="warning">
               <div>{t('bill.unknownBarcode', { code: unknownCode })}</div>
@@ -218,12 +281,12 @@ export default function BillScreen() {
             ))}
           </div>
           {results.length === 0 ? (
-            <p className="muted" data-testid="no-results">{query ? t('bill.noMatch') : t('bill.nothingPinned')}</p>
+            <p className="muted" data-testid="no-results">{wanted ? t('bill.noMatch') : t('bill.nothingPinned')}</p>
           ) : (
             <ul className="grid-items list" style={{ display: 'grid' }} data-testid="item-results">
-              {results.map((it) => (
+              {results.map((it, i) => (
                 <li key={it.id}>
-                  <button type="button" className="item-card" style={{ width: '100%' }} onClick={() => choose(it)} data-testid="item-card">
+                  <button type="button" id={`result-${i}`} aria-current={markedAt === i ? 'true' : undefined} className="item-card" style={{ width: '100%' }} onClick={() => choose(it)} data-testid="item-card">
                     <span className="row-title">{nameOf(it)}</span>
                     <span className="price">
                       {it.retailPaise ?? it.mrpPaise ? formatRupees((it.retailPaise ?? it.mrpPaise)!) : t('bill.noPrice')}
@@ -240,7 +303,7 @@ export default function BillScreen() {
           <button type="button" className="row" onClick={() => setPickCustomer(true)} data-testid="customer-chip">
             <Icon name="khata" />
             <span className="row-main">{bill.customer ? bill.customer.name : t('bill.walkIn')}</span>
-            <span className="muted">{t('bill.change')}</span>
+            <span className="muted">{t('bill.change')} <Kbd k="F4" /></span>
           </button>
           {bill.lines.length === 0 ? (
             <p className="muted" data-testid="empty-cart">{t('bill.emptyCart')}</p>
@@ -294,7 +357,7 @@ export default function BillScreen() {
           <div className="total-big num" data-testid="bill-total">{formatRupees(priced?.totalPaise ?? 0, { paise: 'auto' })}</div>
         </div>
         <Button variant="primary" onClick={() => navigate('/tender')} disabled={!priced} data-testid="pay">
-          {t('bill.pay')}
+          {t('bill.pay')} <Kbd k="F9" />
         </Button>
       </footer>
 
@@ -323,8 +386,8 @@ export default function BillScreen() {
         </Modal>
       )}
       {scanning && <CameraScanModal onClose={() => setScanning(false)} onCode={(c) => { setScanning(false); onScan(c) }} />}
-      {needPrice && <PricePrompt item={needPrice} onClose={() => setNeedPrice(null)} onPrice={(paise) => {
-        const line = cartLineFromItem(needPrice, { qtyMilli: 1000, unit: needPrice.uom.base, manualUnitPricePaise: paise, rules: app.rules, gstMode: app.profile.gstMode, onDate })
+      {needPrice && <PricePrompt item={needPrice.item} onClose={() => setNeedPrice(null)} onPrice={(paise) => {
+        const line = cartLineFromItem(needPrice.item, { qtyMilli: needPrice.qtyMilli, unit: needPrice.item.uom.base, manualUnitPricePaise: paise, rules: app.rules, gstMode: app.profile.gstMode, onDate })
         if (line) billStore.addLine(line, false)
         setNeedPrice(null)
       }} />}

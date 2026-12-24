@@ -251,6 +251,7 @@ export interface CommitReturnInput {
   /** Owner approval (PIN checked on the device). The server flags a credit note without one. */
   approval?: Approval | null
   partyName?: string | null
+  partyGstin?: string | null
   profile: MerchantProfile
   identity: DeviceScope
   actorUserId: string | null
@@ -318,6 +319,7 @@ function receiptOf(input: CommitReturnInput, s: StoredReturn): ReceiptData {
     issuedAtIso: s.issuedAtIso,
     againstLabel: s.againstLabel,
     customerName: input.partyName ?? null,
+    customerGstin: input.partyGstin ?? null,
     cashierName: input.cashierName ?? null,
     lines: s.lines.map((l) => ({
       name: s.names[l.invoiceLineNo] ?? '',

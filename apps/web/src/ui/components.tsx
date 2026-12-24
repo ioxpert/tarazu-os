@@ -1,6 +1,7 @@
-import type { ButtonHTMLAttributes, ReactNode } from 'react'
+import { useRef, type ButtonHTMLAttributes, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Icon, type IconName } from './icons'
+import { useKeypadKeys } from './keys'
 import { goBack } from './router'
 
 type Variant = 'primary' | 'secondary' | 'danger' | 'ghost'
@@ -20,6 +21,9 @@ export function Button({
     </button>
   )
 }
+
+/** The key that does the same as the button it sits in; shown only where there is a keyboard. */
+export const Kbd = ({ k }: { k: string }) => <kbd className="kbd" aria-hidden="true">{k}</kbd>
 
 /** Warnings and errors always carry an icon and words, never colour alone. */
 export function Banner({ kind, children, role }: { kind: 'warning' | 'error' | 'ok' | 'info'; children: ReactNode; role?: string }) {
@@ -63,7 +67,7 @@ export function Screen({ children, testId }: { children: ReactNode; testId?: str
 
 /**
  * Large one-hand numeric keypad. Pure presentation: the parent owns the text value.
- * `decimal` adds a dot key (weights, rupees). Keys are 64 dp tall.
+ * A real keyboard works it too (see keys.ts). `decimal` adds a dot key (weights, rupees). Keys are 64 dp tall.
  */
 export function Keypad({
   value,
@@ -93,9 +97,11 @@ export function Keypad({
     if (value === '0') return onChange(k)
     onChange(value + k)
   }
+  const ref = useRef<HTMLDivElement>(null)
+  useKeypadKeys(ref, value, press, onChange)
   const keys = ['7', '8', '9', '4', '5', '6', '1', '2', '3', decimal ? '.' : '00', '0', 'back']
   return (
-    <div className="keypad" role="group" aria-label={ariaLabel ?? t('common.keypad')}>
+    <div className="keypad" ref={ref} tabIndex={-1} role="group" aria-label={ariaLabel ?? t('common.keypad')}>
       {keys.map((k) => (
         <button
           type="button"

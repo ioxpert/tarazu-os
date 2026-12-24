@@ -36,6 +36,7 @@ export type BillingErrorCode =
   | 'invalid_count'
   | 'invalid_phone'
   | 'invalid_credit_limit'
+  | 'invalid_gstin'
 
 export class BillingError extends Error {
   constructor(

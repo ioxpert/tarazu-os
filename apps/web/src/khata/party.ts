@@ -1,4 +1,5 @@
 import { BillingError } from '../billing/errors'
+import { GSTIN_PATTERN } from '../billing/settings'
 import { item, type OpLogWriter } from '../sync/oplog'
 import { normalizeIndianMobile } from '../print/share'
 
@@ -6,8 +7,18 @@ export interface PartyPatch {
   name?: string
   /** null removes the number. Stored as 10 digits. */
   phone?: string | null
+  /** null removes it. Stored in capitals without spaces. */
+  gstin?: string | null
   /** Paise; null removes the limit. */
   creditLimitPaise?: number | null
+}
+
+/** The GSTIN as stored, null when left empty; throws invalid_gstin on anything else. */
+export function cleanGstin(text: string | null): string | null {
+  const g = (text ?? '').replace(/\s/g, '').toUpperCase()
+  if (!g) return null
+  if (!GSTIN_PATTERN.test(g)) throw new BillingError('invalid_gstin')
+  return g
 }
 
 /**
@@ -35,6 +46,12 @@ export async function updateCustomer(writer: OpLogWriter, partyId: string, patch
     payload.phone = phone
     sets.push('phone = ?')
     params.push(phone)
+  }
+  if (patch.gstin !== undefined) {
+    const gstin = cleanGstin(patch.gstin)
+    payload.gstin = gstin
+    sets.push('gstin = ?')
+    params.push(gstin)
   }
   if (patch.creditLimitPaise !== undefined) {
     const lim = patch.creditLimitPaise

@@ -180,6 +180,7 @@ export interface InvoiceDetail {
   createdAt: string
   partyId: string | null
   partyName: string | null
+  partyGstin: string | null
   subtotalPaise: number
   taxPaise: number
   roundOffPaise: number
@@ -209,10 +210,10 @@ export interface InvoiceDetail {
 export async function loadInvoiceDetail(db: StateReader, invoiceId: string): Promise<InvoiceDetail> {
   const inv = (
     await db.getAll<{
-      id: string; series: string; number: number; doc_type: DocType; created_at: string; party_id: string | null; party_name: string | null
+      id: string; series: string; number: number; doc_type: DocType; created_at: string; party_id: string | null; party_name: string | null; party_gstin: string | null
       subtotal_paise: number; tax_paise: number; round_off_paise: number; total_paise: number
     }>(
-      `SELECT i.id, i.series, i.number, i.doc_type, i.created_at, i.party_id, pa.name AS party_name, i.subtotal_paise, i.tax_paise,
+      `SELECT i.id, i.series, i.number, i.doc_type, i.created_at, i.party_id, pa.name AS party_name, pa.gstin AS party_gstin, i.subtotal_paise, i.tax_paise,
               i.round_off_paise, i.total_paise
        FROM invoice i LEFT JOIN party pa ON pa.id = i.party_id WHERE i.id = ?`,
       [invoiceId],
@@ -244,6 +245,7 @@ export async function loadInvoiceDetail(db: StateReader, invoiceId: string): Pro
     createdAt: inv.created_at,
     partyId: inv.party_id,
     partyName: inv.party_name,
+    partyGstin: inv.party_gstin,
     subtotalPaise: Number(inv.subtotal_paise),
     taxPaise: Number(inv.tax_paise),
     roundOffPaise: Number(inv.round_off_paise),
@@ -315,6 +317,7 @@ export function receiptFromInvoice(d: InvoiceDetail, profile: MerchantProfile): 
     label: d.label,
     issuedAtIso: d.createdAt,
     customerName: d.partyName,
+    customerGstin: d.partyGstin,
     cashierName: null,
     lines: d.lines.map((l) => ({
       name: l.name,

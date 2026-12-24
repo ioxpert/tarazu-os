@@ -82,12 +82,17 @@
     "rate": "Rate",
     "discount": "Discount",
     "unit": "Unit",
-    "pricePerBase": "Rate is per {{unit}} ({{price}} per {{other}})"
+    "pricePerBase": "Rate is per {{unit}} ({{price}} per {{other}})",
+    "wholeOnly": "{{name}} is sold in whole pieces. Type a whole number before *.",
+    "keysHint": "↑ ↓ choose · Enter adds · 3*name adds 3"
   },
   "customer": {
     "title": "Customer",
     "search": "Search name or phone",
-    "create": "Add \"{{name}}\" as new customer"
+    "create": "Add \"{{name}}\" as new customer",
+    "newNumber": "New customer with {{phone}}",
+    "nameFor": "Name for {{phone}}",
+    "finishNumber": "Type all 10 digits to add a new number."
   },
   "tender": {
     "title": "Payment",
@@ -321,7 +326,9 @@
     "cancelled": "Cancelled",
     "mistake": "This was a mistake",
     "mistakeHint": "Entered wrongly? It can be cancelled. The balance goes back to what it was, and both lines stay in the khata.",
-    "mistakeExplain": "Only the owner can cancel an entry. Write why, so you remember later."
+    "mistakeExplain": "Only the owner can cancel an entry. Write why, so you remember later.",
+    "gstin": "GSTIN (optional)",
+    "gstinHint": "For a GST-registered business. It is printed on their bills."
   },
   "shift": {
     "title": "Cash drawer",
@@ -437,7 +444,8 @@
       "invalid_count": "Check the counted quantity.",
       "cannot_cancel": "This entry cannot be cancelled here.",
       "already_cancelled": "This entry is already cancelled.",
-      "return_exceeds_received": "More than what is left of this bill. Check the quantity."
+      "return_exceeds_received": "More than what is left of this bill. Check the quantity.",
+      "invalid_gstin": "Enter the 15-character GSTIN."
     }
   },
   "purchase": {

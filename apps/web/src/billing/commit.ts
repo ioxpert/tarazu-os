@@ -87,7 +87,7 @@ function checkBill(input: CommitSaleInput): void {
   }
 }
 
-function buildReceipt(input: CommitSaleInput, s: StoredRequest, settlement: Settlement): ReceiptData {
+function buildReceipt(input: CommitSaleInput, s: StoredRequest, settlement: Settlement, customerGstin: string | null): ReceiptData {
   const { bill, lines, profile } = input
   return {
     kind: 'sale',
@@ -103,6 +103,7 @@ function buildReceipt(input: CommitSaleInput, s: StoredRequest, settlement: Sett
     label: documentLabel(s.series, s.number),
     issuedAtIso: s.issuedAtIso,
     customerName: input.party?.name ?? null,
+    customerGstin,
     cashierName: input.cashierName ?? null,
     lines: bill.lines.map((b, i) => ({
       name: lines[i].name,
@@ -126,14 +127,14 @@ function buildReceipt(input: CommitSaleInput, s: StoredRequest, settlement: Sett
   }
 }
 
-function resultFrom(input: CommitSaleInput, s: StoredRequest, settlement: Settlement): CommitSaleResult {
+function resultFrom(input: CommitSaleInput, s: StoredRequest, settlement: Settlement, customerGstin: string | null): CommitSaleResult {
   return {
     invoiceId: s.invoiceId,
     label: documentLabel(s.series, s.number),
     series: s.series,
     number: s.number,
     changeDuePaise: settlement.changeDuePaise,
-    receipt: buildReceipt(input, s, settlement),
+    receipt: buildReceipt(input, s, settlement, customerGstin),
   }
 }
 
@@ -153,8 +154,10 @@ export async function commitSale(writer: OpLogWriter, db: Pick<LocalDb, 'getAll'
   const approval = checkApproval(input.approval)
   const settlement = settleTenders(input.bill.totalPaise, input.tenders, input.party !== null)
 
+  const [party] = input.party ? await db.getAll<{ gstin: string | null }>('SELECT gstin FROM party WHERE id = ?', [input.party.id]) : []
+  const customerGstin = party?.gstin || null
   const prior = await getJson<StoredRequest>(db, reqKey(input.requestId))
-  if (prior) return resultFrom(input, prior, settlement)
+  if (prior) return resultFrom(input, prior, settlement, customerGstin)
 
   const nowMs = new Date(input.now).getTime()
   const issuedAtIso = new Date(nowMs).toISOString()
@@ -300,6 +303,6 @@ export async function commitSale(writer: OpLogWriter, db: Pick<LocalDb, 'getAll'
 
   const final = (duplicate ?? stored) as StoredRequest | null
   if (final === null) throw new Error('commitSale wrote nothing')
-  return resultFrom(input, final, settlement)
+  return resultFrom(input, final, settlement, customerGstin)
 }
 

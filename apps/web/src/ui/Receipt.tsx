@@ -2,8 +2,10 @@ import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { formatRupees } from '../lib/numfmt'
 import { useApp } from './app'
-import { Banner, Button, Header, Screen } from './components'
+import { Banner, Button, Header, Kbd, Screen } from './components'
 import { Modal } from './common'
+import { useShortcuts } from './keys'
+import { phoneForDocument } from './parties'
 import { navigate, useRoute } from './router'
 import { loadLastReceipt, type StoredReceipt } from './receiptStore'
 import { loadPrinterSettings, DEFAULT_PRINTER, printToDevice, printWithBrowser, receiptPdf, receiptPreviewLines, type PrinterSettings } from './printing'
@@ -68,6 +70,9 @@ export default function ReceiptScreen() {
     }
   }
 
+  const print = () => (printer.kind !== null ? void doPrint() : stored && void printWithBrowser(stored.receipt, stored.upiUri, printer))
+  useShortcuts({ F2: () => navigate('/bill'), F7: busy ? undefined : print })
+
   if (!stored) {
     return (
       <Screen testId="receipt-screen">
@@ -96,8 +101,8 @@ export default function ReceiptScreen() {
         {msg && <Banner kind={msg.kind}>{msg.text}</Banner>}
         <pre className="receipt-preview" aria-label={t('receipt.preview')}>{lines.join('\n')}</pre>
         <div className="tender-row">
-          <Button icon="print" variant={hasPrinter ? 'primary' : 'secondary'} disabled={busy} onClick={() => (hasPrinter ? void doPrint() : void printWithBrowser(r, stored.upiUri, printer))} data-testid="print">
-            {t('receipt.print')}
+          <Button icon="print" variant={hasPrinter ? 'primary' : 'secondary'} disabled={busy} onClick={print} data-testid="print">
+            {t('receipt.print')} <Kbd k="F7" />
           </Button>
           <Button icon="share" onClick={() => setSharing(true)} data-testid="share">{t('receipt.whatsapp')}</Button>
         </div>
@@ -108,7 +113,7 @@ export default function ReceiptScreen() {
       </div>
       <footer className="screen-footer">
         <Button variant={hasPrinter ? 'secondary' : 'primary'} className="btn-block" onClick={() => navigate('/bill')} data-testid="new-bill">
-          {t('receipt.newBill')}
+          {t('receipt.newBill')} <Kbd k="F2" />
         </Button>
       </footer>
       {sharing && app.db && <ShareModal onClose={() => setSharing(false)} stored={stored} printer={printer} />}
@@ -122,6 +127,10 @@ export function ShareModal({ stored, printer, onClose }: { stored: StoredReceipt
   const [phone, setPhone] = useState('')
   const [state, setState] = useState<'idle' | 'queued' | 'opened' | 'bad_phone'>('idle')
   const online = navigator.onLine
+  useEffect(() => {
+    // the saved customer's number, unless someone has already started typing one
+    if (app.db) void phoneForDocument(app.db, stored.invoiceId).then((saved) => saved && setPhone((typed) => typed || saved))
+  }, [app.db, stored.invoiceId])
 
   const go = async () => {
     if (!app.db) return

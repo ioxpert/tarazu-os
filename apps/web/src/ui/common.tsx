@@ -38,7 +38,8 @@ export function Modal({ title, onClose, children, testId }: { title: string; onC
   const ref = useRef<HTMLDivElement>(null)
   useModalHistory(onClose)
   useEffect(() => {
-    ref.current?.focus()
+    // a field inside that asked for the focus keeps it
+    if (!ref.current?.contains(document.activeElement)) ref.current?.focus()
   }, [])
   return (
     <div className="modal-scrim" role="presentation">
@@ -64,6 +65,17 @@ export function QrSvg({ matrix, size = 200, label }: { matrix: boolean[][]; size
     <svg role="img" aria-label={label} width={size} height={size} viewBox={`0 0 ${dim} ${dim}`} shapeRendering="crispEdges" style={{ background: '#fff' }}>
       <path d={d} fill="#000" />
     </svg>
+  )
+}
+
+export function GstinField({ id, value, onChange, hint }: { id: string; value: string; onChange: (v: string) => void; hint: boolean }) {
+  const { t } = useTranslation()
+  return (
+    <div className="field">
+      <label htmlFor={id}>{t('khata.gstin')}</label>
+      <input id={id} className="input" autoCapitalize="characters" autoComplete="off" value={value} onChange={(e) => onChange(e.target.value.toUpperCase())} data-testid={id} />
+      {hint && <span className="hint">{t('khata.gstinHint')}</span>}
+    </div>
   )
 }
 

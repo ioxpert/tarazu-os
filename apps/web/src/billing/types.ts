@@ -138,6 +138,8 @@ export interface ReceiptData {
   /** For a credit note: label of the invoice it corrects. */
   againstLabel?: string | null
   customerName: string | null
+  /** Printed under the name; from another state than the shop's it makes the GST IGST. Absent on receipts saved before it existed. */
+  customerGstin?: string | null
   cashierName: string | null
   lines: ReceiptLine[]
   subtotalPaise: number

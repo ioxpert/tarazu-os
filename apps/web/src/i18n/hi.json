@@ -477,6 +477,8 @@
     "confirmSave": "आया माल सहेजें",
     "searchSupplier": "सप्लायर खोजें",
     "createSupplier": "\"{{name}}\" को नया सप्लायर जोड़ें",
+    "newNumber": "{{phone}} से नया सप्लायर",
+    "numberIsPhone": "यह फ़ोन नंबर लगता है। इसे फ़ोन में लिखें, और नाम यहाँ।",
     "youOwe": "आपको देना है {{amount}}",
     "paidAhead": "उन्हें आपको देना है {{amount}}",
     "history": "आए बिल",

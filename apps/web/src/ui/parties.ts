@@ -10,8 +10,11 @@ export interface PartyRow {
   balancePaise: number
 }
 
+/** Only digits and phone punctuation: someone is typing a number, not a name. */
+export const isNumberLike = (text: string): boolean => /^[\d\s+()-]+$/.test(text.trim()) && /\d/.test(text)
+
 /** The 10 digits when the text is a mobile number and nothing else, else null. */
-export const mobileIn = (text: string): string | null => (/^[\d\s+()-]+$/.test(text) ? (normalizeIndianMobile(text)?.slice(-10) ?? null) : null)
+export const mobileIn = (text: string): string | null => (isNumberLike(text) ? (normalizeIndianMobile(text)?.slice(-10) ?? null) : null)
 
 /** The number saved for the customer of a bill or a return, for sharing it. */
 export async function phoneForDocument(db: LocalDb, id: string): Promise<string | null> {

@@ -158,3 +158,39 @@ test('a customer GSTIN is checked, printed on the bill and fills the B2B part of
   await page.goto('/#/reports/gst')
   await expect(page.locator('body')).toContainText('07BBBBB1111B1Z5')
 })
+
+test('a number typed as a supplier is saved as the phone, on the bill and in the supplier list', async ({ page }) => {
+  await readyHome(page)
+  await page.goto('/#/stock/in')
+  await page.getByTestId('supplier-chip').click()
+  await page.getByTestId('supplier-search').fill('98111')
+  await expect(page.getByTestId('finish-number')).toBeVisible()
+  await expect(page.getByTestId('create-supplier')).toBeHidden()
+  await page.getByTestId('supplier-search').fill('+91 98111 00000')
+  await page.getByTestId('create-supplier').click()
+  await page.getByTestId('supplier-name').fill('Agarwal Traders')
+  await page.getByTestId('supplier-save').click()
+  await expect(page.getByTestId('supplier-chip')).toContainText('Agarwal Traders')
+  // the same number, however it is written, now finds them instead of offering to add them again
+  await page.getByTestId('supplier-chip').click()
+  await page.getByTestId('supplier-search').fill('098111 00000')
+  await expect(page.getByTestId('supplier-modal').getByRole('button', { name: 'Agarwal Traders' })).toBeVisible()
+  await expect(page.getByTestId('create-supplier')).toBeHidden()
+
+  await page.goto('/#/stock/suppliers')
+  await page.getByTestId('add-supplier').click()
+  await page.getByTestId('as-name').fill('9822200000')
+  await expect(page.getByTestId('as-name-hint')).toBeVisible()
+  await expect(page.getByTestId('as-save')).toBeDisabled()
+  await page.getByTestId('as-name').fill('Gupta Stores')
+  await page.getByTestId('as-phone').fill('12345')
+  await page.getByTestId('as-save').click()
+  await expect(page.getByRole('alert')).toBeVisible()
+  await page.getByTestId('as-phone').fill('98222 00000')
+  await page.getByTestId('as-save').click()
+  await expect(page.getByTestId('supplier-row')).toHaveCount(2)
+  expect(await sql(page, 'SELECT name, phone, party_type FROM party ORDER BY name')).toEqual([
+    { name: 'Agarwal Traders', phone: '9811100000', party_type: 'supplier' },
+    { name: 'Gupta Stores', phone: '9822200000', party_type: 'supplier' },
+  ])
+})

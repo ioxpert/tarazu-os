@@ -8,6 +8,9 @@ import { listCustomers, loadStatement, type CustomerRow, type Statement } from '
 import { commitPurchase, priceLines, type PayMode } from '../purchase/commit'
 import { listPurchases, loadLastCosts, marginBp, type PurchaseRow } from '../purchase/history'
 import { createSupplier, paySupplier } from '../purchase/supplier'
+import { normalizeIndianMobile } from '../print/share'
+import { BillingError } from '../billing/errors'
+import { AddFromSearch, NewNumberForm } from './AddParty'
 import { useApp } from './app'
 import { Banner, Button, Header, Keypad, Screen } from './components'
 import { errorText, Modal, nowMs, useWedgeScanner } from './common'
@@ -15,6 +18,7 @@ import { EditParty } from './EditParty'
 import { Icon } from './icons'
 import { PayDialog } from './Khata'
 import { PurchaseBillScreen } from './PurchaseBill'
+import { isNumberLike, mobileIn } from './parties'
 import { purchaseStore, usePurchase, type DraftLine, type PurchaseDraft } from './purchaseStore'
 import { navigate, redirect, useRoute } from './router'
 import { CameraScanModal } from './scan'
@@ -310,18 +314,34 @@ function PaidNowDialog({ totalPaise, hasSupplier, onChoose, onPickSupplier, onCl
   )
 }
 
+/** Pick a saved supplier or add one. As with customers, a number typed here is a phone and asks whose it is. */
 function SupplierPicker({ onPicked, onClose }: { onPicked: (s: { id: string; name: string } | null) => void; onClose: () => void }) {
   const { t } = useTranslation()
   const app = useApp()
   const [q, setQ] = useState('')
   const [rows, setRows] = useState<CustomerRow[]>([])
   useEffect(() => {
-    if (app.db) void listCustomers(app.db, { kind: 'supplier', filter: 'all', query: q, sort: 'name' }).then(setRows)
+    if (app.db) void listCustomers(app.db, { kind: 'supplier', filter: 'all', query: mobileIn(q) ?? q, sort: 'name' }).then(setRows)
   }, [app.db, q])
-  const create = async () => {
-    if (!app.rt || !q.trim()) return
-    const s = await createSupplier(app.rt.writer, { tenantId: app.rt.config.tenantId, actorUserId: app.rt.config.actorUserId }, q, null)
-    onPicked(s)
+  /** The new number whose owner is being asked for. */
+  const [phone, setPhone] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const create = async (name: string, newPhone: string | null) => {
+    if (!app.rt || !name.trim() || busy) return
+    setBusy(true)
+    try {
+      const s = await createSupplier(app.rt.writer, { tenantId: app.rt.config.tenantId, actorUserId: app.rt.config.actorUserId }, name, newPhone)
+      onPicked(s)
+    } finally {
+      setBusy(false)
+    }
+  }
+  if (phone) {
+    return (
+      <Modal title={t('purchase.supplier')} onClose={onClose} testId="supplier-modal">
+        <NewNumberForm phone={phone} testId="supplier" onSave={(name) => create(name, phone)} />
+      </Modal>
+    )
   }
   return (
     <Modal title={t('purchase.supplier')} onClose={onClose} testId="supplier-modal">
@@ -337,9 +357,7 @@ function SupplierPicker({ onPicked, onClose }: { onPicked: (s: { id: string; nam
           </li>
         ))}
       </ul>
-      {q.trim() && !rows.some((r) => r.name.toLowerCase() === q.trim().toLowerCase()) && (
-        <Button icon="plus" onClick={() => void create()} data-testid="create-supplier">{t('purchase.createSupplier', { name: q.trim() })}</Button>
-      )}
+      <AddFromSearch text={q} rows={rows} busy={busy} testId="create-supplier" nameKey="purchase.createSupplier" numberKey="purchase.newNumber" onNumber={setPhone} onName={(name) => void create(name, null)} />
     </Modal>
   )
 }
@@ -400,7 +418,6 @@ function SupplierList() {
   const app = useApp()
   const [rows, setRows] = useState<CustomerRow[]>([])
   const [adding, setAdding] = useState(false)
-  const [name, setName] = useState('')
   const load = () => app.db && listCustomers(app.db, { kind: 'supplier', filter: 'all', sort: 'amount' }).then((r) => setRows([...r].sort((a, b) => a.balancePaise - b.balancePaise || a.name.localeCompare(b.name))))
   useEffect(() => {
     void load()
@@ -427,19 +444,45 @@ function SupplierList() {
       <footer className="screen-footer">
         <Button variant="primary" icon="plus" className="btn-block" onClick={() => setAdding(true)} data-testid="add-supplier">{t('purchase.addSupplier')}</Button>
       </footer>
-      {adding && (
-        <Modal title={t('purchase.addSupplier')} onClose={() => setAdding(false)} testId="add-supplier-dialog">
-          <div className="field"><label htmlFor="as-name">{t('purchase.supplierName')}</label><input id="as-name" className="input" value={name} onChange={(e) => setName(e.target.value)} autoFocus data-testid="as-name" /></div>
-          <Button variant="primary" disabled={!name.trim()} data-testid="as-save" onClick={async () => {
-            if (!app.rt) return
-            await createSupplier(app.rt.writer, { tenantId: app.rt.config.tenantId, actorUserId: app.rt.config.actorUserId }, name, null)
-            setName('')
-            setAdding(false)
-            await load()
-          }}>{t('common.save')}</Button>
-        </Modal>
-      )}
+      {adding && <AddSupplier onClose={() => setAdding(false)} onSaved={async () => { setAdding(false); await load() }} />}
     </Screen>
+  )
+}
+
+function AddSupplier({ onClose, onSaved }: { onClose: () => void; onSaved: () => Promise<void> }) {
+  const { t } = useTranslation()
+  const app = useApp()
+  const [name, setName] = useState('')
+  const [phone, setPhone] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const save = async () => {
+    if (!app.rt || busy) return
+    const mobile = phone.trim() ? normalizeIndianMobile(phone) : null
+    if (phone.trim() && !mobile) return setError(errorText(t, new BillingError('invalid_phone')))
+    setBusy(true)
+    try {
+      await createSupplier(app.rt.writer, { tenantId: app.rt.config.tenantId, actorUserId: app.rt.config.actorUserId }, name, mobile?.slice(-10) ?? null)
+      await onSaved()
+    } catch (e) {
+      setError(errorText(t, e))
+      setBusy(false)
+    }
+  }
+  return (
+    <Modal title={t('purchase.addSupplier')} onClose={onClose} testId="add-supplier-dialog">
+      <div className="field">
+        <label htmlFor="as-name">{t('purchase.supplierName')}</label>
+        <input id="as-name" className="input" value={name} onChange={(e) => setName(e.target.value)} autoFocus data-testid="as-name" />
+        {isNumberLike(name) && <span className="hint" data-testid="as-name-hint">{t('purchase.numberIsPhone')}</span>}
+      </div>
+      <div className="field">
+        <label htmlFor="as-phone">{t('khata.phoneOptional')}</label>
+        <input id="as-phone" className="input" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} data-testid="as-phone" />
+      </div>
+      {error && <Banner kind="error">{error}</Banner>}
+      <Button variant="primary" disabled={busy || !name.trim() || isNumberLike(name)} onClick={() => void save()} data-testid="as-save">{t('common.save')}</Button>
+    </Modal>
   )
 }
 

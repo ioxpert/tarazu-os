@@ -477,6 +477,8 @@
     "confirmSave": "Save stock received",
     "searchSupplier": "Search supplier",
     "createSupplier": "Add \"{{name}}\" as new supplier",
+    "newNumber": "New supplier with {{phone}}",
+    "numberIsPhone": "This looks like a phone number. Write it under Phone, and the name here.",
     "youOwe": "you owe {{amount}}",
     "paidAhead": "they owe you {{amount}}",
     "history": "Bills received",
